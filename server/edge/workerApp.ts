@@ -13,6 +13,12 @@ import {
   type StoredChallenge,
   type StoredUser,
 } from '../db/seedData.ts';
+import {
+  loadStateFromSupabase,
+  reconcileDatabaseStateWithSeed,
+  resolveSupabaseCredentials,
+  saveStateToSupabase,
+} from '../db/supabaseAdapter.ts';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai/web';
 import { labProvider } from '../labs/labProvider.ts';
 import {
@@ -29,6 +35,8 @@ export interface EdgeEnv {
   ADMIN_ACCESS_CODE?: string;
   ADMIN_BOOTSTRAP_SECRET?: string;
   GEMINI_API_KEY?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
 }
 
 interface CfWebSocket extends WebSocket {
@@ -55,10 +63,28 @@ let edgeDb: DatabaseState | null = null;
 const ephemeralKeyBytes = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(32)));
 const socketClients = new Set<SocketEntry>();
 
-function getDb(): DatabaseState {
+async function ensureEdgeDb(env: EdgeEnv, forceRefresh = false): Promise<DatabaseState> {
+  const creds = resolveSupabaseCredentials(env);
+  if (creds) {
+    if (!edgeDb || forceRefresh) {
+      const remoteState = await loadStateFromSupabase(creds);
+      if (remoteState) {
+        edgeDb = remoteState;
+      } else if (!edgeDb) {
+        edgeDb = createInitialSeedState();
+        reconcileDatabaseStateWithSeed(edgeDb, true);
+        await saveStateToSupabase(edgeDb, creds);
+      } else {
+        reconcileDatabaseStateWithSeed(edgeDb, true);
+      }
+    }
+    return edgeDb;
+  }
+
   if (!edgeDb) {
     edgeDb = createInitialSeedState();
   }
+  reconcileDatabaseStateWithSeed(edgeDb, false);
   return edgeDb;
 }
 
@@ -74,8 +100,12 @@ function isValidPhone(phone: string): boolean {
 
 function sanitizeUser(user: StoredUser, includePhone = false): PublicUser {
   const { passwordHash: _pw, phoneNumber, ...rest } = user;
-  return {
+  const normalized = {
     ...rest,
+    completedLabKeys: Array.isArray(rest.completedLabKeys) ? rest.completedLabKeys : [],
+  };
+  return {
+    ...normalized,
     ...(includePhone ? { phoneNumber } : {}),
   };
 }
@@ -91,13 +121,13 @@ function stripCaseAnswers(c: StoredCase): InvestigationCase {
 }
 
 function appendAuditLog(
+  db: DatabaseState,
   actor: { id: string; name: string; role: UserRole | 'anonymous' },
   action: string,
   targetType: string,
   targetId: string,
   detail: string,
 ): void {
-  const db = getDb();
   db.auditLogs.unshift({
     id: `audit-${crypto.randomUUID().slice(0, 8)}`,
     actorId: actor.id,
@@ -309,7 +339,11 @@ function makeSessionCookie(request: Request, token: string, maxAgeSeconds: numbe
   return parts.join('; ');
 }
 
-async function getRequestUser(request: Request, env: EdgeEnv): Promise<StoredUser | null> {
+async function getRequestUser(
+  request: Request,
+  env: EdgeEnv,
+  db: DatabaseState,
+): Promise<StoredUser | null> {
   const authHeader = request.headers.get('authorization');
   let token = '';
   if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -321,7 +355,7 @@ async function getRequestUser(request: Request, env: EdgeEnv): Promise<StoredUse
   if (!token) return null;
   const payload = await verifySessionTokenEdge(token, env);
   if (!payload) return null;
-  const user = getDb().users.find((u) => u.id === payload.uid);
+  const user = db.users.find((u) => u.id === payload.uid);
   if (!user || user.status !== 'active') return null;
   return user;
 }
@@ -395,13 +429,17 @@ function broadcastEdgeEvent(
   }
 }
 
-async function handleWebSocketUpgrade(request: Request, env: EdgeEnv): Promise<Response> {
+async function handleWebSocketUpgrade(
+  request: Request,
+  env: EdgeEnv,
+  db: DatabaseState,
+): Promise<Response> {
   const url = new URL(request.url);
   const queryToken = url.searchParams.get('token') || '';
   const cookies = parseCookies(request.headers.get('cookie'));
   const token = queryToken || cookies.tgmsc_session || '';
   const payload = token ? await verifySessionTokenEdge(token, env) : null;
-  const user = payload ? getDb().users.find((u) => u.id === payload.uid) : undefined;
+  const user = payload ? db.users.find((u) => u.id === payload.uid) : undefined;
 
   const pair = new WebSocketPair();
   const clientWs = pair[0];
@@ -436,23 +474,52 @@ async function handleWebSocketUpgrade(request: Request, env: EdgeEnv): Promise<R
   return new Response(null, { status: 101, webSocket: clientWs } as ResponseInit);
 }
 
+const READONLY_POST_PATHS = new Set([
+  '/api/auth/logout',
+  '/api/labs/command',
+  '/api/labs/mentor',
+]);
+
 export async function handleWorkerApi(request: Request, env: EdgeEnv): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
 
+  if (path === '/api/health' && method === 'GET') {
+    return jsonResponse({ ok: true, service: 'TGMSC & CCC Cybersecurity Labs Edge API' });
+  }
+
+  const creds = resolveSupabaseCredentials(env);
+  const db = await ensureEdgeDb(env, Boolean(creds));
+
   if (path === '/ws') {
     if (request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
-      return handleWebSocketUpgrade(request, env);
+      return handleWebSocketUpgrade(request, env, db);
     }
     return jsonResponse({ error: 'Expected WebSocket upgrade.' }, 426);
   }
 
-  const db = getDb();
+  const response = await routeWorkerApi(request, env, db, path, method);
 
-  if (path === '/api/health' && method === 'GET') {
-    return jsonResponse({ ok: true, service: 'TGMSC & CCC Cybersecurity Labs Edge API' });
+  const isMutatingMethod = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method);
+  const isReadonlyPost =
+    method === 'POST' && (READONLY_POST_PATHS.has(path) || path.endsWith('/practice-check'));
+
+  if (creds && isMutatingMethod && !isReadonlyPost && response.status < 400) {
+    edgeDb = db;
+    await saveStateToSupabase(db, creds);
   }
+
+  return response;
+}
+
+async function routeWorkerApi(
+  request: Request,
+  env: EdgeEnv,
+  db: DatabaseState,
+  path: string,
+  method: string,
+): Promise<Response> {
 
   if (path === '/api/public/overview' && method === 'GET') {
     const demoAccounts = db.settings.demoPreviewEnabled
@@ -555,6 +622,7 @@ export async function handleWorkerApi(request: Request, env: EdgeEnv): Promise<R
     }
 
     appendAuditLog(
+      db,
       { id: user.id, name: user.name, role: user.role },
       'LEARNER_CHECKIN',
       'user',
@@ -721,7 +789,7 @@ export async function handleWorkerApi(request: Request, env: EdgeEnv): Promise<R
   }
 
   // Protected routes below require verified session
-  const currentUser = await getRequestUser(request, env);
+  const currentUser = await getRequestUser(request, env, db);
   if (!currentUser) {
     return jsonResponse({ error: 'Authentication required. Please sign in.' }, 401);
   }
@@ -1007,6 +1075,7 @@ export async function handleWorkerApi(request: Request, env: EdgeEnv): Promise<R
     if (action === 'start') {
       const session = labProvider.startSession(currentUser.id, template, duration);
       appendAuditLog(
+        db,
         { id: currentUser.id, name: currentUser.name, role: currentUser.role },
         'DEMO_LAB_STARTED',
         'lab',
@@ -1280,6 +1349,161 @@ export async function handleWorkerApi(request: Request, env: EdgeEnv): Promise<R
       target.status = nextStatus;
     }
     return jsonResponse({ user: sanitizeUser(target) });
+  }
+
+  if (path === '/api/admin/batches' && method === 'POST') {
+    if (!isAdmin) return jsonResponse({ error: 'Access denied.' }, 403);
+    const body = await parseJsonBody(request);
+    const name = cleanText(body.name, 140);
+    const cohortCode = cleanText(body.cohortCode, 40).toUpperCase();
+    const trackId = cleanText(body.trackId, 40);
+    const instructorId = cleanText(body.instructorId, 60);
+    const startDate = cleanText(body.startDate, 20) || '2026-12-10';
+    const endDate = cleanText(body.endDate, 20) || '2027-03-10';
+
+    if (name.length < 3 || !cohortCode || !db.tracks.some((t) => t.id === trackId)) {
+      return jsonResponse({ error: 'Batch name, cohort code, and track are required.' }, 400);
+    }
+    if (db.batches.some((b) => b.cohortCode === cohortCode)) {
+      return jsonResponse({ error: 'Cohort code already exists.' }, 409);
+    }
+
+    const batch = {
+      id: `batch-${crypto.randomUUID().slice(0, 8)}`,
+      name,
+      cohortCode,
+      trackId,
+      instructorId: instructorId || 'demo-instructor-1',
+      startDate,
+      endDate,
+      status: 'active' as const,
+      isDemo: currentUser.isDemo,
+    };
+    db.batches.push(batch);
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'BATCH_CREATED',
+      'batch',
+      batch.id,
+      `Created cohort ${batch.cohortCode} (${batch.name}).`,
+    );
+    broadcastEdgeEvent('curriculum:updated', { entity: 'batch', id: batch.id });
+    return jsonResponse({ batch }, 201);
+  }
+
+  const adminCoursePatchMatch = path.match(/^\/api\/admin\/courses\/([^/]+)$/);
+  if (adminCoursePatchMatch && method === 'PATCH') {
+    if (!isAdmin) return jsonResponse({ error: 'Access denied.' }, 403);
+    const course = db.courses.find((c) => c.id === decodeURIComponent(adminCoursePatchMatch[1]));
+    if (!course) return jsonResponse({ error: 'Course not found.' }, 404);
+    const body = await parseJsonBody(request);
+    if (typeof body.published === 'boolean') {
+      course.published = body.published;
+    }
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'COURSE_UPDATED',
+      'course',
+      course.id,
+      `Set published=${course.published} for "${course.title}".`,
+    );
+    broadcastEdgeEvent('curriculum:updated', { entity: 'course', id: course.id });
+    return jsonResponse({ course });
+  }
+
+  const adminLabPatchMatch = path.match(/^\/api\/admin\/lab-templates\/([^/]+)$/);
+  if (adminLabPatchMatch && method === 'PATCH') {
+    if (!isAdmin) return jsonResponse({ error: 'Access denied.' }, 403);
+    const tpl = db.labTemplates.find((t) => t.id === decodeURIComponent(adminLabPatchMatch[1]));
+    if (!tpl) return jsonResponse({ error: 'Lab template not found.' }, 404);
+    const body = await parseJsonBody(request);
+    if (typeof body.enabled === 'boolean') {
+      tpl.enabled = body.enabled;
+    }
+    if (typeof body.defaultDurationMinutes === 'number') {
+      tpl.defaultDurationMinutes = Math.max(10, Math.min(180, body.defaultDurationMinutes));
+    }
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'LAB_TEMPLATE_UPDATED',
+      'lab_template',
+      tpl.id,
+      `Updated ${tpl.title} (enabled=${tpl.enabled}, duration=${tpl.defaultDurationMinutes}m).`,
+    );
+    broadcastEdgeEvent('curriculum:updated', { entity: 'lab_template', id: tpl.id });
+    return jsonResponse({ labTemplate: tpl });
+  }
+
+  const adminCaseDeleteMatch = path.match(/^\/api\/admin\/cases\/([^/]+)$/);
+  if (adminCaseDeleteMatch && method === 'DELETE') {
+    if (!isAdmin) return jsonResponse({ error: 'Access denied.' }, 403);
+    const idx = db.cases.findIndex((c) => c.id === decodeURIComponent(adminCaseDeleteMatch[1]));
+    if (idx === -1) return jsonResponse({ error: 'Case study not found.' }, 404);
+    const [removed] = db.cases.splice(idx, 1);
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'CASE_DELETED',
+      'case',
+      removed.id,
+      `Removed investigation case ${removed.caseCode}.`,
+    );
+    broadcastEdgeEvent('curriculum:updated', { entity: 'case_deleted', id: removed.id });
+    return jsonResponse({ removedId: removed.id });
+  }
+
+  if (path === '/api/admin/settings' && method === 'PATCH') {
+    if (currentUser.role !== 'super_admin') {
+      return jsonResponse({ error: 'Access denied. Required role: super_admin.' }, 403);
+    }
+    const body = await parseJsonBody(request);
+    if (typeof body.allowSelfRegistration === 'boolean') {
+      db.settings.allowSelfRegistration = body.allowSelfRegistration;
+    }
+    if (typeof body.demoPreviewEnabled === 'boolean') {
+      db.settings.demoPreviewEnabled = body.demoPreviewEnabled;
+    }
+    if (typeof body.requireStrongPasswords === 'boolean') {
+      db.settings.requireStrongPasswords = body.requireStrongPasswords;
+    }
+    if (typeof body.defaultLabMinutes === 'number') {
+      db.settings.defaultLabMinutes = Math.max(15, Math.min(120, body.defaultLabMinutes));
+    }
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'PLATFORM_SETTINGS_UPDATED',
+      'settings',
+      'platform',
+      `Updated platform settings (selfReg=${db.settings.allowSelfRegistration}, demoPreview=${db.settings.demoPreviewEnabled}).`,
+    );
+    broadcastEdgeEvent('curriculum:updated', { entity: 'settings' });
+    return jsonResponse({ settings: db.settings });
+  }
+
+  if (path === '/api/admin/reset-demo' && method === 'POST') {
+    if (currentUser.role !== 'super_admin') {
+      return jsonResponse({ error: 'Access denied. Required role: super_admin.' }, 403);
+    }
+    const fresh = createInitialSeedState();
+    const realUsers = db.users.filter((u) => !u.isDemo);
+    fresh.superAdminClaimed = db.superAdminClaimed;
+    fresh.users = [...fresh.users, ...realUsers];
+    reconcileDatabaseStateWithSeed(fresh, Boolean(resolveSupabaseCredentials(env)));
+    Object.assign(db, fresh);
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'DEMO_DATA_RESET',
+      'database',
+      'seed',
+      'Restored initial demonstration seed records while preserving real accounts.',
+    );
+    broadcastEdgeEvent('curriculum:updated', { entity: 'demo_reset' });
+    return jsonResponse({ ok: true });
   }
 
   return jsonResponse({ error: `Endpoint not found: ${method} ${path}` }, 404);

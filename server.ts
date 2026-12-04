@@ -224,6 +224,8 @@ function getBootstrapSecret(): string {
 }
 
 async function startServer(): Promise<void> {
+  await repository.hydrateFromSupabase();
+
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
