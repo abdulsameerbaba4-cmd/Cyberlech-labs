@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { LabTemplate, LearningTrack, PublicUser } from './types/domain';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RealtimeProvider } from './context/RealtimeContext';
-import { apiRequest } from './lib/api';
+import { ApiError, apiRequest } from './lib/api';
 import { AuthPortalView, type DemoAccountSummary } from './components/auth/AuthPortalView';
 import { LandingOverview } from './components/public/LandingOverview';
 import { PortalShell } from './components/layout/PortalShell';
@@ -15,6 +15,47 @@ interface PublicOverviewResponse {
   casesCount: number;
   labTemplates: LabTemplate[];
   demoAccounts: DemoAccountSummary[];
+}
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(err: Error) {
+    return {
+      hasError: true,
+      message: err?.message || 'Unexpected rendering error occurred.',
+    };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#080E1A] p-8 max-w-3xl mx-auto space-y-4 text-slate-100">
+          <FeedbackBanner
+            type="error"
+            message={`Application recovery triggered: ${this.state.message}`}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false, message: '' });
+              window.location.reload();
+            }}
+            className="px-4 py-2 text-sm font-medium rounded-md bg-cyan-500 text-slate-950 hover:bg-cyan-400 cursor-pointer"
+          >
+            Reload Application
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function AppContent() {
@@ -51,9 +92,24 @@ function AppContent() {
     setError(null);
     try {
       const res = await apiRequest<PublicOverviewResponse>('/api/public/overview');
+      if (
+        !res ||
+        !Array.isArray(res.tracks) ||
+        !Array.isArray(res.labTemplates) ||
+        !Array.isArray(res.demoAccounts)
+      ) {
+        throw new ApiError(
+          'Backend API returned an unexpected payload instead of platform overview data.',
+          502,
+        );
+      }
       setOverview(res);
-    } catch {
-      setError('Unable to reach TGMSC & CCC Cybersecurity Labs backend.');
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to reach TGMSC & CCC Cybersecurity Labs backend.',
+      );
     } finally {
       setLoading(false);
     }
@@ -72,8 +128,8 @@ function AppContent() {
       });
       setSession(res.user, res.token);
       setAuthViewTab(null);
-    } catch {
-      setError('Failed to start demonstration session.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to start demonstration session.');
     }
   };
 
@@ -154,10 +210,12 @@ function AppContent() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <RealtimeProvider>
-        <AppContent />
-      </RealtimeProvider>
-    </AuthProvider>
+    <AppErrorBoundary>
+      <AuthProvider>
+        <RealtimeProvider>
+          <AppContent />
+        </RealtimeProvider>
+      </AuthProvider>
+    </AppErrorBoundary>
   );
 }

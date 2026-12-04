@@ -30,6 +30,7 @@ import { CaseInvestigationCentre } from '../cases/CaseInvestigationCentre';
 import { LabLibrary } from '../labs/LabLibrary';
 import { LabWorkspace } from '../labs/LabWorkspace';
 import { LearningDashboard } from './LearningDashboard';
+import type { GlobalSearchTarget } from '../layout/GlobalSearchBar';
 
 export type StudentSection =
   | 'dashboard'
@@ -72,9 +73,11 @@ interface StudentWorkspacePayload {
 export function StudentPortal({
   section,
   onNavigate,
+  searchTarget,
 }: {
   section: StudentSection;
   onNavigate: (s: StudentSection) => void;
+  searchTarget?: GlobalSearchTarget | null;
 }) {
   const { user, updateUserState, refreshBootstrap } = useAuth();
   const { subscribe } = useRealtime();
@@ -92,6 +95,7 @@ export function StudentPortal({
   const [challengeInputs, setChallengeInputs] = useState<Record<string, string>>({});
   const [challengeHintsRevealed, setChallengeHintsRevealed] = useState<Record<string, number>>({});
   const [submittingChallengeId, setSubmittingChallengeId] = useState<string | null>(null);
+  const [highlightedChallengeId, setHighlightedChallengeId] = useState<string | null>(null);
   const [activeLabKey, setActiveLabKey] = useState<LabEnvironmentKey | undefined>(undefined);
   const [activeCaseRequest, setActiveCaseRequest] = useState<{ caseId: string; seq: number } | null>(null);
 
@@ -166,6 +170,40 @@ export function StudentPortal({
       setProfileBio(user.bio);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (!searchTarget || !data) return;
+
+    if (searchTarget.kind === 'lab') {
+      setActiveLabKey(searchTarget.labKey);
+    } else if (searchTarget.kind === 'case') {
+      setActiveCaseRequest({ caseId: searchTarget.caseId, seq: searchTarget.seq });
+    } else if (searchTarget.kind === 'lesson') {
+      setSelectedTrackFilter('all');
+      setSelectedCourseId(searchTarget.courseId);
+      setSelectedLessonId(searchTarget.lessonId);
+    } else if (searchTarget.kind === 'course') {
+      setSelectedTrackFilter('all');
+      setSelectedCourseId(searchTarget.courseId);
+      const firstLesson = data.lessons.find((l) => l.courseId === searchTarget.courseId);
+      if (firstLesson) setSelectedLessonId(firstLesson.id);
+    } else if (searchTarget.kind === 'track') {
+      setSelectedTrackFilter(searchTarget.trackId);
+      const firstCourse = data.courses.find((c) => c.trackId === searchTarget.trackId);
+      if (firstCourse) {
+        setSelectedCourseId(firstCourse.id);
+        const firstLesson = data.lessons.find((l) => l.courseId === firstCourse.id);
+        if (firstLesson) setSelectedLessonId(firstLesson.id);
+      }
+    } else if (searchTarget.kind === 'challenge') {
+      setHighlightedChallengeId(searchTarget.challengeId);
+      window.setTimeout(() => {
+        document
+          .getElementById(`challenge-${searchTarget.challengeId}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+    }
+  }, [searchTarget, data]);
 
   const handleToggleLesson = async (lessonId: string) => {
     try {
@@ -569,8 +607,15 @@ export function StudentPortal({
               const solved = passedChallenges.has(ch.id);
               const unlockedHints = challengeHintsRevealed[ch.id] || 0;
               const track = data.tracks.find((t) => t.id === ch.trackId);
+              const isHighlighted = highlightedChallengeId === ch.id;
               return (
-                <Panel key={ch.id} className="p-6 space-y-4">
+                <Panel
+                  key={ch.id}
+                  id={`challenge-${ch.id}`}
+                  className={`p-6 space-y-4 transition-colors ${
+                    isHighlighted ? 'border-cyan-400 ring-1 ring-cyan-400/40' : ''
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <InlineMeta

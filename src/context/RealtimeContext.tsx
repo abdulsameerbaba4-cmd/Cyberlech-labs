@@ -1,7 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { UserRole } from '../types/domain';
 import { useAuth } from './AuthContext';
-import { getAuthToken } from '../lib/api';
+import { API_BASE_URL, getAuthToken } from '../lib/api';
+
+function buildRealtimeWsUrl(token: string | null): string {
+  const query = token ? `?token=${encodeURIComponent(token)}` : '';
+  if (API_BASE_URL) {
+    try {
+      const parsed = new URL(API_BASE_URL);
+      const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${wsProtocol}//${parsed.host}/ws${query}`;
+    } catch {
+      // Fallback to current window host if VITE_API_BASE_URL is malformed
+    }
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}/ws${query}`;
+}
 
 export type RealtimeEventType =
   | 'presence:update'
@@ -76,11 +91,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
     const connectSocket = () => {
       if (cancelled) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const token = getAuthToken();
-      const wsUrl = `${protocol}//${window.location.host}/ws${
-        token ? `?token=${encodeURIComponent(token)}` : ''
-      }`;
+      const wsUrl = buildRealtimeWsUrl(getAuthToken());
 
       const socket = new WebSocket(wsUrl);
       wsRef.current = socket;

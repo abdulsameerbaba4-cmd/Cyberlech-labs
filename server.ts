@@ -118,18 +118,60 @@ function getBearerUser(req: Request): StoredUser | null {
   return user;
 }
 
+function getAllowedOrigins(): Set<string> {
+  const raw = process.env.ALLOWED_ORIGINS || '';
+  const origins = new Set<string>();
+  for (const entry of raw.split(',')) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    try {
+      origins.add(new URL(trimmed).origin);
+    } catch {
+      // Ignore malformed origin entry
+    }
+  }
+  return origins;
+}
+
+function getAllowedCorsOrigin(req: Request): string | null {
+  const origin = req.headers.origin;
+  if (!origin) return null;
+  let parsedOrigin: string;
+  try {
+    parsedOrigin = new URL(origin).origin;
+  } catch {
+    return null;
+  }
+  const host = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host;
+  if (host) {
+    try {
+      if (new URL(parsedOrigin).host === host) {
+        return parsedOrigin;
+      }
+    } catch {
+      // Fall through to explicit allowlist
+    }
+  }
+  const allowlist = getAllowedOrigins();
+  return allowlist.has(parsedOrigin) ? parsedOrigin : null;
+}
+
 function hasValidCookieCsrfOrigin(req: Request): boolean {
   if (req.headers['x-requested-with']) return true;
   const origin = req.headers.origin;
   const host = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host;
-  if (origin && host) {
-    try {
-      return new URL(origin).host === host;
-    } catch {
-      return false;
+  if (origin) {
+    if (getAllowedCorsOrigin(req)) return true;
+    if (host) {
+      try {
+        return new URL(origin).host === host;
+      } catch {
+        return false;
+      }
     }
+    return false;
   }
-  return !origin;
+  return true;
 }
 
 function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
@@ -184,6 +226,22 @@ function getBootstrapSecret(): string {
 async function startServer(): Promise<void> {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Vary', 'Origin');
+    const allowedOrigin = getAllowedCorsOrigin(req);
+    if (allowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   // Healthcheck
   app.get('/api/health', (_req, res) => {

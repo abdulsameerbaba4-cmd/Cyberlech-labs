@@ -32,6 +32,7 @@ import { roleLabel } from '../ui/Primitives';
 import { StudentPortal, type StudentSection } from '../student/StudentPortal';
 import { InstructorPortal, type InstructorSection } from '../instructor/InstructorPortal';
 import { AdminPortal, type AdminSection } from '../admin/AdminPortal';
+import { GlobalSearchBar, type GlobalSearchTarget } from './GlobalSearchBar';
 
 interface NavItem {
   id: string;
@@ -104,6 +105,7 @@ export function PortalShell() {
   const [adminSection, setAdminSection] = useState<AdminSection>(() =>
     readSavedSection<AdminSection>('tgmsc_section_admin', 'dashboard'),
   );
+  const [searchTarget, setSearchTarget] = useState<GlobalSearchTarget | null>(null);
 
   if (!user) return null;
 
@@ -133,6 +135,19 @@ export function PortalShell() {
       try { window.sessionStorage.setItem('tgmsc_section_admin', id); } catch { /* ignore */ }
     }
     setMobileMenuOpen(false);
+  };
+
+  const handleGlobalSearchSelect = (target: GlobalSearchTarget) => {
+    setSearchTarget(target);
+    if (target.kind === 'lab') {
+      handleSelectNav('labs');
+    } else if (target.kind === 'case') {
+      handleSelectNav('cases');
+    } else if (target.kind === 'challenge') {
+      handleSelectNav('challenges');
+    } else {
+      handleSelectNav('courses');
+    }
   };
 
   const activeNavLabel = navItems.find((n) => n.id === activeSection)?.label || 'Workspace';
@@ -211,7 +226,7 @@ export function PortalShell() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#080E1A]/95 backdrop-blur-sm px-6 py-3.5 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#080E1A]/95 backdrop-blur-sm px-6 py-3.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 md:gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -227,6 +242,10 @@ export function PortalShell() {
               <span className="text-slate-100 font-medium">{activeNavLabel}</span>
             </div>
           </div>
+
+          {user.role === 'student' ? (
+            <GlobalSearchBar onSelectTarget={handleGlobalSearchSelect} />
+          ) : null}
 
           <div className="flex items-center gap-3 sm:gap-4 shrink-0 text-xs">
             <span
@@ -279,6 +298,7 @@ export function PortalShell() {
             role={user.role}
             studentSection={studentSection}
             onStudentNavigate={(s) => handleSelectNav(s)}
+            studentSearchTarget={searchTarget}
             instructorSection={instructorSection}
             onInstructorNavigate={(s) => handleSelectNav(s)}
             adminSection={adminSection}
@@ -294,6 +314,7 @@ function ProtectedPortalRouter({
   role,
   studentSection,
   onStudentNavigate,
+  studentSearchTarget,
   instructorSection,
   onInstructorNavigate,
   adminSection,
@@ -302,13 +323,20 @@ function ProtectedPortalRouter({
   role: UserRole;
   studentSection: StudentSection;
   onStudentNavigate: (s: StudentSection) => void;
+  studentSearchTarget: GlobalSearchTarget | null;
   instructorSection: InstructorSection;
   onInstructorNavigate: (s: InstructorSection) => void;
   adminSection: AdminSection;
   onAdminNavigate: (s: AdminSection) => void;
 }) {
   if (role === 'student') {
-    return <StudentPortal section={studentSection} onNavigate={onStudentNavigate} />;
+    return (
+      <StudentPortal
+        section={studentSection}
+        onNavigate={onStudentNavigate}
+        searchTarget={studentSearchTarget}
+      />
+    );
   }
   if (role === 'instructor') {
     return <InstructorPortal section={instructorSection} onNavigate={onInstructorNavigate} />;

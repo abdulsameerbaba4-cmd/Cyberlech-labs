@@ -2,14 +2,17 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 
 export function Panel({
+  id,
   children,
   className = '',
 }: {
+  id?: string;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
     <div
+      id={id}
       className={`bg-[#0F172A] border border-slate-800/80 rounded-lg ${className}`}
     >
       {children}
