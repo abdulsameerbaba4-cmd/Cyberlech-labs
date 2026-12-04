@@ -16,8 +16,11 @@ Phase 1 full-stack cybersecurity education platform built with React, TypeScript
 
 ## Local Setup
 
+The application lives in the `cybertech/` folder (the Netlify base directory).
+
 1. Install dependencies:
    ```bash
+   cd cybertech
    npm install
    ```
 2. Copy `.env.example` to `.env` and configure any desired secrets (never expose server secrets with `VITE_`):
