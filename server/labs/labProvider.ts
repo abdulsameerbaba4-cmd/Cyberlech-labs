@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import type { LabEnvironmentKey, LabSession, LabTemplate } from '../../src/types/domain.ts';
 
 export interface LabCommandResult {
@@ -115,7 +114,7 @@ class DemoLabProvider implements LabProvider {
     const seconds = durationMinutes * 60;
     const expiresAt = new Date(startedAt.getTime() + seconds * 1000);
     const session: LabSession = {
-      id: `sim-lab-${crypto.randomUUID().slice(0, 8)}`,
+      id: `sim-lab-${globalThis.crypto.randomUUID().slice(0, 8)}`,
       userId,
       templateKey: template.key,
       templateTitle: template.title,

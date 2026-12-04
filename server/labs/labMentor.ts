@@ -114,8 +114,12 @@ function isTransientError(err: unknown): boolean {
 
 export async function generateLabMentorHint(
   req: LabMentorRequest,
+  apiKeyOverride?: string,
 ): Promise<LabMentorResponse> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = (
+    apiKeyOverride ??
+    (typeof process !== 'undefined' ? process.env?.GEMINI_API_KEY : undefined)
+  )?.trim();
   if (!apiKey) {
     const err = new Error(
       'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to enable the AI Lab Mentor.',

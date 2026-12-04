@@ -2354,7 +2354,11 @@ export function createInitialSeedState(): DatabaseState {
     requireStrongPasswords: true,
     demoPreviewEnabled: true,
     databaseDriver: 'local-file-repository',
-    supabaseConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
+    supabaseConfigured: Boolean(
+      typeof process !== 'undefined' &&
+        process.env?.SUPABASE_URL &&
+        process.env?.SUPABASE_SERVICE_ROLE_KEY,
+    ),
     labProviderMode: 'demo-simulated',
   };
 
