@@ -13,12 +13,14 @@ import {
   type StoredChallenge,
   type StoredUser,
 } from '../db/seedData.ts';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai/web';
 import { labProvider } from '../labs/labProvider.ts';
 import {
-  generateLabMentorHint,
+  buildMentorPrompts,
+  MENTOR_MODEL_NAME,
   type MentorHintLevel,
   type MentorHistoryTurn,
-} from '../labs/labMentor.ts';
+} from '../labs/labMentorShared.ts';
 
 export interface EdgeEnv {
   ASSETS?: { fetch(request: Request): Promise<Response> };
@@ -1077,18 +1079,32 @@ export async function handleWorkerApi(request: Request, env: EdgeEnv): Promise<R
 
     if (env.GEMINI_API_KEY?.trim()) {
       try {
-        const result = await generateLabMentorHint(
-          {
-            template,
-            relatedCaseTitles,
-            question,
-            hintLevel,
-            recentTerminalLines,
-            history,
+        const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY.trim() });
+        const { systemInstruction, contents } = buildMentorPrompts({
+          template,
+          relatedCaseTitles,
+          question,
+          hintLevel,
+          recentTerminalLines,
+          history,
+        });
+        const response = await ai.models.generateContent({
+          model: MENTOR_MODEL_NAME,
+          contents,
+          config: {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           },
-          env.GEMINI_API_KEY.trim(),
-        );
-        return jsonResponse(result);
+        });
+        const text = (response.text || '').trim();
+        if (text) {
+          return jsonResponse({
+            reply: text,
+            hintLevel,
+            templateKey,
+            model: MENTOR_MODEL_NAME,
+          });
+        }
       } catch {
         // Fall through to deterministic guided hint if upstream AI is temporarily unavailable
       }
