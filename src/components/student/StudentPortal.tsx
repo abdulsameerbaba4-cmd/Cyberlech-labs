@@ -6,6 +6,7 @@ import type {
   Challenge,
   Course,
   CourseModule,
+  DailyLabAssignment,
   InvestigationCase,
   LabEnvironmentKey,
   LabTemplate,
@@ -29,11 +30,13 @@ import {
 import { CaseInvestigationCentre } from '../cases/CaseInvestigationCentre';
 import { LabLibrary } from '../labs/LabLibrary';
 import { LabWorkspace } from '../labs/LabWorkspace';
+import { DailyLabsView } from './DailyLabsView';
 import { LearningDashboard } from './LearningDashboard';
 import type { GlobalSearchTarget } from '../layout/GlobalSearchBar';
 
 export type StudentSection =
   | 'dashboard'
+  | 'daily_labs'
   | 'paths'
   | 'courses'
   | 'challenges'
@@ -68,6 +71,7 @@ interface StudentWorkspacePayload {
   batches: Batch[];
   labTemplates: LabTemplate[];
   startedLabKeys?: LabEnvironmentKey[];
+  dailyLabs?: DailyLabAssignment[];
 }
 
 export function StudentPortal({
@@ -355,6 +359,23 @@ export function StudentPortal({
           onOpenCase={(caseId) => {
             setActiveCaseRequest({ caseId, seq: Date.now() });
             onNavigate('cases');
+          }}
+        />
+      ) : null}
+
+      {/* 100 DAYS 100 LABS CURRICULUM */}
+      {section === 'daily_labs' ? (
+        <DailyLabsView
+          dailyLabs={data.dailyLabs || []}
+          completedDailyLabIds={user.completedDailyLabIds || []}
+          labTemplates={data.labTemplates}
+          onSolved={(updatedUser, message) => {
+            updateUserState(updatedUser);
+            setNotice(message);
+          }}
+          onOpenLab={(labKey) => {
+            setActiveLabKey(labKey);
+            onNavigate('labs');
           }}
         />
       ) : null}

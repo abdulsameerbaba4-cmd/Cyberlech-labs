@@ -17,6 +17,7 @@ export function sanitizeUser(user: StoredUser, includePhone = false): PublicUser
   const normalized = {
     ...rest,
     completedLabKeys: Array.isArray(rest.completedLabKeys) ? rest.completedLabKeys : [],
+    completedDailyLabIds: Array.isArray(rest.completedDailyLabIds) ? rest.completedDailyLabIds : [],
   };
   if (includePhone) {
     return { ...normalized, phoneNumber };

@@ -14,6 +14,10 @@ import type {
   PublicUser,
   Submission,
 } from '../../src/types/domain.ts';
+import {
+  create100DailyLabsSeed,
+  type StoredDailyLabAssignment,
+} from './dailyLabsSeed.ts';
 
 export interface StoredUser extends PublicUser {
   passwordHash: string | null;
@@ -39,6 +43,7 @@ export interface DatabaseState {
   cases: StoredCase[];
   submissions: Submission[];
   labTemplates: LabTemplate[];
+  dailyLabs: StoredDailyLabAssignment[];
   certificates: CertificateRecord[];
   notifications: NotificationItem[];
   auditLogs: AuditLogEntry[];
@@ -190,6 +195,7 @@ export function createInitialSeedState(): DatabaseState {
       totalScore: 460,
       completedLessonIds: ['lesson-1', 'lesson-2', 'lesson-3', 'lesson-5'],
       completedLabKeys: ['networking_firewall', 'soc'],
+      completedDailyLabIds: ['day-001', 'day-002'],
       createdAt: now,
       passwordHash: null,
     },
@@ -207,6 +213,7 @@ export function createInitialSeedState(): DatabaseState {
       totalScore: 540,
       completedLessonIds: ['lesson-1', 'lesson-2', 'lesson-4', 'lesson-6'],
       completedLabKeys: ['forensics', 'ubuntu', 'terminal'],
+      completedDailyLabIds: ['day-001', 'day-002', 'day-003', 'day-004'],
       createdAt: now,
       passwordHash: null,
     },
@@ -224,6 +231,7 @@ export function createInitialSeedState(): DatabaseState {
       totalScore: 310,
       completedLessonIds: ['lesson-1', 'lesson-5'],
       completedLabKeys: ['networking_firewall', 'cisco_packet'],
+      completedDailyLabIds: ['day-001'],
       createdAt: now,
       passwordHash: null,
     },
@@ -2362,6 +2370,8 @@ export function createInitialSeedState(): DatabaseState {
     labProviderMode: 'demo-simulated',
   };
 
+  const dailyLabs = create100DailyLabsSeed();
+
   return {
     superAdminClaimed: false,
     users,
@@ -2374,6 +2384,7 @@ export function createInitialSeedState(): DatabaseState {
     cases,
     submissions,
     labTemplates,
+    dailyLabs,
     certificates,
     notifications,
     auditLogs,

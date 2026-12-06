@@ -8,11 +8,13 @@ import { createServer as createViteServer } from 'vite';
 import type {
   AuthBootstrapState,
   Challenge,
+  DailyLabAssignment,
   InvestigationCase,
   LabEnvironmentKey,
   UserRole,
 } from './src/types/domain.ts';
 import { repository, sanitizeUser } from './server/db/localStore.ts';
+import type { StoredDailyLabAssignment } from './server/db/dailyLabsSeed.ts';
 import type { StoredCase, StoredChallenge, StoredUser } from './server/db/seedData.ts';
 import {
   appendAuditLog,
@@ -40,6 +42,46 @@ function isValidPhone(phone: string): boolean {
   return digits.length >= 7 && digits.length <= 15;
 }
 
+function emitStudentActivity(
+  actor: StoredUser,
+  params: {
+    id?: string;
+    category: 'labs' | 'cases_challenges' | 'checkin_lessons';
+    action: string;
+    label: string;
+    detail: string;
+    templateKey?: string;
+    labTitle?: string;
+    command?: string;
+    outcomeText?: string;
+    outcomeTone?: 'emerald' | 'amber' | 'cyan' | 'red';
+  },
+): void {
+  if (actor.role !== 'student') return;
+  const timestamp = new Date().toISOString();
+  broadcastRealtimeEvent(
+    'student:activity',
+    {
+      id: params.id || `rt-${crypto.randomUUID().slice(0, 12)}`,
+      studentId: actor.id,
+      studentName: actor.name,
+      studentPhone: actor.phoneNumber || '',
+      isDemo: actor.isDemo,
+      category: params.category,
+      action: params.action,
+      label: params.label,
+      detail: params.detail,
+      templateKey: params.templateKey,
+      labTitle: params.labTitle,
+      command: params.command,
+      outcomeText: params.outcomeText,
+      outcomeTone: params.outcomeTone,
+      timestamp,
+    },
+    { roles: ['admin', 'super_admin'] },
+  );
+}
+
 function stripChallengeAnswer(ch: StoredChallenge): Challenge {
   const { expectedAnswer: _hidden, ...safe } = ch;
   return safe;
@@ -48,6 +90,23 @@ function stripChallengeAnswer(ch: StoredChallenge): Challenge {
 function stripCaseAnswers(c: StoredCase): InvestigationCase {
   const { questionAnswers: _hidden, ...safe } = c;
   return safe;
+}
+
+function stripDailyLabForStudent(day: StoredDailyLabAssignment): DailyLabAssignment {
+  const { acceptedAnswers: _answers, answerExplanation: _explanation, ...safe } = day;
+  if (!day.enabled) {
+    return {
+      ...safe,
+      steps: [],
+      taskPrompt: 'Locked by Administrator — this day will unlock when enabled for your cohort.',
+      hint: '',
+    };
+  }
+  return safe;
+}
+
+function normalizeDailyAnswer(value: string): string {
+  return value.trim().replace(/^['"`]+|['"`]+$/g, '').trim().toLowerCase();
 }
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
@@ -346,6 +405,7 @@ async function startServer(): Promise<void> {
         totalScore: 0,
         completedLessonIds: [],
         completedLabKeys: [],
+        completedDailyLabIds: [],
         createdAt: new Date().toISOString(),
         passwordHash: null,
       };
@@ -378,6 +438,14 @@ async function startServer(): Promise<void> {
       { userId: user.id, action: 'checkin' },
       { roles: ['admin', 'super_admin', 'instructor'] },
     );
+    emitStudentActivity(user, {
+      category: 'checkin_lessons',
+      action: 'checkin',
+      label: 'Learner Check-In',
+      detail: `Checked into portal (${user.name})`,
+      outcomeText: 'Online',
+      outcomeTone: 'emerald',
+    });
     res.status(200).json({ user: publicUser, token });
   });
 
@@ -525,6 +593,7 @@ async function startServer(): Promise<void> {
       totalScore: 0,
       completedLessonIds: [],
       completedLabKeys: [],
+      completedDailyLabIds: [],
       createdAt: new Date().toISOString(),
       passwordHash: hashPassword(password),
     };
@@ -671,6 +740,10 @@ async function startServer(): Promise<void> {
       batches: myBatches,
       labTemplates: enabledTemplates,
       startedLabKeys: Array.from(startedSet),
+      dailyLabs: (db.dailyLabs || [])
+        .slice()
+        .sort((a, b) => a.dayNumber - b.dayNumber)
+        .map(stripDailyLabForStudent),
     });
   });
 
@@ -691,6 +764,13 @@ async function startServer(): Promise<void> {
     } else {
       user.completedLessonIds.push(lessonId);
       user.totalScore += 20;
+      appendAuditLog(
+        { id: user.id, name: user.name, role: user.role },
+        'LESSON_COMPLETED',
+        'lesson',
+        lesson.id,
+        `Completed lesson "${lesson.title}" (+20 pts).`,
+      );
     }
 
     repository.save();
@@ -699,6 +779,16 @@ async function startServer(): Promise<void> {
       { userId: user.id, action: 'lesson_toggled', lessonId },
       { userId: user.id, roles: ['instructor', 'admin', 'super_admin'] },
     );
+    if (!exists) {
+      emitStudentActivity(user, {
+        category: 'checkin_lessons',
+        action: 'lesson_completed',
+        label: 'Lesson Completed',
+        detail: `Completed lesson "${lesson.title}"`,
+        outcomeText: '+20 pts',
+        outcomeTone: 'emerald',
+      });
+    }
     res.json({
       completed: !exists,
       user: sanitizeUser(user),
@@ -738,8 +828,96 @@ async function startServer(): Promise<void> {
       { userId: user.id, templateKey, completed: !exists },
       { userId: user.id, roles: ['instructor', 'admin', 'super_admin'] },
     );
+    emitStudentActivity(user, {
+      category: 'labs',
+      action: exists ? 'lab_reopened' : 'lab_completed',
+      label: exists ? 'Lab Reopened' : 'Lab Completed',
+      detail: exists ? `Unmarked ${template.title}` : `Completed ${template.title}`,
+      templateKey,
+      labTitle: template.title,
+      outcomeText: exists ? 'Reopened' : '+25 pts',
+      outcomeTone: exists ? 'amber' : 'emerald',
+    });
     res.json({
       completed: !exists,
+      user: sanitizeUser(user),
+    });
+  });
+
+  app.post('/api/student/daily-labs/:id/submit', requireAuth, (req: AuthenticatedRequest, res) => {
+    const db = repository.getState();
+    const user = req.currentUser!;
+    const dayId = cleanText(req.params.id, 40);
+    const day = (db.dailyLabs || []).find((d) => d.id === dayId);
+    if (!day) {
+      res.status(404).json({ error: 'Daily lab assignment not found.' });
+      return;
+    }
+    if (!day.enabled) {
+      res.status(403).json({
+        error: `Day ${day.dayNumber} is currently locked by an administrator.`,
+      });
+      return;
+    }
+
+    const rawAnswer = cleanText(req.body?.answer, 200);
+    if (!rawAnswer) {
+      res.status(400).json({ error: 'Enter an answer before submitting.' });
+      return;
+    }
+
+    const normalizedSubmission = normalizeDailyAnswer(rawAnswer);
+    const isMatch = day.acceptedAnswers.some(
+      (accepted) => normalizeDailyAnswer(accepted) === normalizedSubmission,
+    );
+
+    if (!isMatch) {
+      res.json({
+        correct: false,
+        alreadyCompleted: false,
+        pointsAwarded: 0,
+        message: 'Answer did not match yet. Run the command in the steps or open the hint.',
+      });
+      return;
+    }
+
+    const completedIds = Array.isArray(user.completedDailyLabIds) ? user.completedDailyLabIds : [];
+    const alreadyCompleted = completedIds.includes(day.id);
+
+    if (!alreadyCompleted) {
+      user.completedDailyLabIds = [...completedIds, day.id];
+      user.totalScore += day.points;
+      appendAuditLog(
+        { id: user.id, name: user.name, role: user.role },
+        'DAILY_LAB_COMPLETED',
+        'daily_lab',
+        day.id,
+        `Solved Day ${day.dayNumber}: "${day.title}" (+${day.points} pts).`,
+      );
+      repository.save();
+      broadcastRealtimeEvent(
+        'user:updated',
+        { userId: user.id, action: 'daily_lab_completed', dayId: day.id },
+        { userId: user.id, roles: ['instructor', 'admin', 'super_admin'] },
+      );
+      emitStudentActivity(user, {
+        category: 'labs',
+        action: 'daily_lab_completed',
+        label: 'Daily Lab Solved',
+        detail: `Day ${day.dayNumber} · ${day.title}`,
+        templateKey: day.recommendedLab,
+        outcomeText: `+${day.points} pts`,
+        outcomeTone: 'emerald',
+      });
+    }
+
+    res.json({
+      correct: true,
+      alreadyCompleted,
+      pointsAwarded: alreadyCompleted ? 0 : day.points,
+      message: alreadyCompleted
+        ? `Day ${day.dayNumber} answer verified (points previously awarded).`
+        : `Correct! Day ${day.dayNumber} solved (+${day.points} pts).`,
       user: sanitizeUser(user),
     });
   });
@@ -824,6 +1002,15 @@ async function startServer(): Promise<void> {
       },
       { userId: user.id, roles: ['instructor', 'admin', 'super_admin'] },
     );
+    emitStudentActivity(user, {
+      id: `sub-${submission.id}`,
+      category: 'cases_challenges',
+      action: 'challenge_submitted',
+      label: 'Challenge Submission',
+      detail: challenge.title,
+      outcomeText: `${submission.status === 'passed' ? 'Passed' : 'Incorrect'} · ${submission.scoreAwarded}/${submission.maxScore} pts`,
+      outcomeTone: submission.status === 'passed' ? 'emerald' : 'red',
+    });
 
     res.json({
       submission,
@@ -922,6 +1109,15 @@ async function startServer(): Promise<void> {
       },
       { userId: user.id, roles: ['instructor', 'admin', 'super_admin'] },
     );
+    emitStudentActivity(user, {
+      id: `sub-${submission.id}`,
+      category: 'cases_challenges',
+      action: 'case_submitted',
+      label: 'Case Submission',
+      detail: targetCase.title,
+      outcomeText: `Pending Review · ${submission.scoreAwarded}/${submission.maxScore} pts`,
+      outcomeTone: 'amber',
+    });
 
     res.status(201).json({ submission });
   });
@@ -1012,6 +1208,16 @@ async function startServer(): Promise<void> {
         { userId: user.id, templateKey, action: 'start' },
         { userId: user.id, roles: ['admin', 'super_admin'] },
       );
+      emitStudentActivity(user, {
+        category: 'labs',
+        action: 'lab_start',
+        label: 'Lab Session Started',
+        detail: `Launched ${template.title}`,
+        templateKey,
+        labTitle: template.title,
+        outcomeText: 'Running',
+        outcomeTone: 'emerald',
+      });
       res.json({ session });
       return;
     }
@@ -1020,8 +1226,18 @@ async function startServer(): Promise<void> {
       broadcastRealtimeEvent(
         'lab:updated',
         { userId: user.id, templateKey, action: 'stop' },
-        { userId: user.id },
+        { userId: user.id, roles: ['admin', 'super_admin'] },
       );
+      emitStudentActivity(user, {
+        category: 'labs',
+        action: 'lab_stop',
+        label: 'Lab Session Stopped',
+        detail: `Stopped ${template.title}`,
+        templateKey,
+        labTitle: template.title,
+        outcomeText: 'Stopped',
+        outcomeTone: 'amber',
+      });
       res.json({ session });
       return;
     }
@@ -1030,8 +1246,18 @@ async function startServer(): Promise<void> {
       broadcastRealtimeEvent(
         'lab:updated',
         { userId: user.id, templateKey, action: 'reset' },
-        { userId: user.id },
+        { userId: user.id, roles: ['admin', 'super_admin'] },
       );
+      emitStudentActivity(user, {
+        category: 'labs',
+        action: 'lab_reset',
+        label: 'Lab Workspace Reset',
+        detail: `Reset ${template.title} session`,
+        templateKey,
+        labTitle: template.title,
+        outcomeText: 'Reset',
+        outcomeTone: 'cyan',
+      });
       res.json({ session });
       return;
     }
@@ -1040,14 +1266,38 @@ async function startServer(): Promise<void> {
   });
 
   app.post('/api/labs/command', requireAuth, (req: AuthenticatedRequest, res) => {
+    const db = repository.getState();
+    const user = req.currentUser!;
     const templateKey = cleanText(req.body?.templateKey, 40) as LabEnvironmentKey;
     const command = cleanText(req.body?.command, 300);
-    const result = labProvider.executeDemoCommand(req.currentUser!.id, templateKey, command);
+    const result = labProvider.executeDemoCommand(user.id, templateKey, command);
+    const template = db.labTemplates.find((t) => t.key === templateKey);
+    const labTitle = template?.title || templateKey;
+    if (command.trim().length > 0) {
+      const firstLine = result.output[0] || '';
+      const inactive = firstLine.includes('[Simulation Inactive]');
+      emitStudentActivity(user, {
+        category: 'labs',
+        action: 'lab_command',
+        label: 'Lab Command',
+        detail: `${labTitle} · $ ${command}`,
+        templateKey,
+        labTitle,
+        command,
+        outcomeText: inactive
+          ? 'Lab Idle'
+          : result.clear
+            ? 'Cleared'
+            : `${result.output.length} lines`,
+        outcomeTone: inactive ? 'amber' : 'cyan',
+      });
+    }
     res.json(result);
   });
 
   app.post('/api/labs/mentor', requireAuth, async (req: AuthenticatedRequest, res) => {
     const db = repository.getState();
+    const user = req.currentUser!;
     const templateKey = cleanText(req.body?.templateKey, 40) as LabEnvironmentKey;
     const question = cleanText(req.body?.question, 500);
     const rawLevel = Number(req.body?.hintLevel);
@@ -1100,6 +1350,16 @@ async function startServer(): Promise<void> {
         hintLevel,
         recentTerminalLines,
         history,
+      });
+      emitStudentActivity(user, {
+        category: 'labs',
+        action: 'lab_mentor',
+        label: 'Lab Mentor Hint',
+        detail: `${template.title} · "${question.slice(0, 90)}"`,
+        templateKey,
+        labTitle: template.title,
+        outcomeText: `Tier ${hintLevel} Hint`,
+        outcomeTone: 'cyan',
       });
       res.json(result);
     } catch (err) {
@@ -1615,6 +1875,26 @@ async function startServer(): Promise<void> {
       ).length;
       const pendingCount = db.submissions.filter((s) => s.status === 'pending_review').length;
 
+      const activeLabSessions = labProvider
+        .listActiveSessions()
+        .map((sess) => {
+          const owner = db.users.find((u) => u.id === sess.userId);
+          if (!owner || owner.role !== 'student') return null;
+          return {
+            id: sess.id,
+            userId: sess.userId,
+            studentName: owner.name,
+            studentPhone: owner.phoneNumber || '',
+            isDemo: owner.isDemo,
+            templateKey: sess.templateKey,
+            templateTitle: sess.templateTitle,
+            startedAt: sess.startedAt,
+            expiresAt: sess.expiresAt,
+            remainingSeconds: sess.remainingSeconds,
+          };
+        })
+        .filter(Boolean);
+
       res.json({
         users: db.users.map((u) => sanitizeUser(u, true)),
         tracks: db.tracks,
@@ -1623,8 +1903,10 @@ async function startServer(): Promise<void> {
         labTemplates: db.labTemplates,
         cases: db.cases,
         challenges: db.challenges,
+        dailyLabs: (db.dailyLabs || []).slice().sort((a, b) => a.dayNumber - b.dayNumber),
         submissions: db.submissions,
         auditLogs: db.auditLogs,
+        activeLabSessions,
         settings: db.settings,
         reports: {
           totalUsers,
@@ -1691,6 +1973,7 @@ async function startServer(): Promise<void> {
         totalScore: 0,
         completedLessonIds: [],
         completedLabKeys: [],
+        completedDailyLabIds: [],
         createdAt: new Date().toISOString(),
         passwordHash,
       };
@@ -1874,6 +2157,88 @@ async function startServer(): Promise<void> {
       repository.save();
       broadcastRealtimeEvent('curriculum:updated', { entity: 'lab_template', id: tpl.id });
       res.json({ labTemplate: tpl });
+    },
+  );
+
+  app.post(
+    '/api/admin/daily-labs/bulk-access',
+    requireAuth,
+    requireRole('admin', 'super_admin'),
+    (req: AuthenticatedRequest, res) => {
+      const db = repository.getState();
+      const actor = req.currentUser!;
+      if (typeof req.body?.enabled !== 'boolean') {
+        res.status(400).json({ error: 'Specify enabled: true or false.' });
+        return;
+      }
+
+      const enabled = req.body.enabled;
+      const phase = cleanText(req.body?.phase, 140);
+      const hasRange = req.body?.fromDay !== undefined || req.body?.toDay !== undefined;
+      const rawFrom = Number(req.body?.fromDay ?? 1);
+      const rawTo = Number(req.body?.toDay ?? 100);
+      const minDay = Math.max(1, Math.min(100, Number.isFinite(rawFrom) ? Math.min(rawFrom, rawTo) : 1));
+      const maxDay = Math.max(1, Math.min(100, Number.isFinite(rawTo) ? Math.max(rawFrom, rawTo) : 100));
+
+      let updatedCount = 0;
+      const allDays = db.dailyLabs || [];
+      for (const day of allDays) {
+        const matchesPhase = !phase || day.phase === phase;
+        const matchesRange = !hasRange || (day.dayNumber >= minDay && day.dayNumber <= maxDay);
+        if (matchesPhase && matchesRange) {
+          day.enabled = enabled;
+          updatedCount += 1;
+        }
+      }
+
+      appendAuditLog(
+        { id: actor.id, name: actor.name, role: actor.role },
+        'DAILY_LAB_BULK_ACCESS_UPDATED',
+        'daily_lab',
+        phase || `${minDay}-${maxDay}`,
+        `Set ${updatedCount} daily labs to ${enabled ? 'ON' : 'OFF'}${phase ? ` (${phase})` : ` (Days ${minDay}–${maxDay})`}.`,
+      );
+      repository.save();
+      broadcastRealtimeEvent('curriculum:updated', {
+        entity: 'daily_labs_bulk',
+        enabled,
+      });
+      res.json({
+        updatedCount,
+        dailyLabs: allDays.slice().sort((a, b) => a.dayNumber - b.dayNumber),
+      });
+    },
+  );
+
+  app.patch(
+    '/api/admin/daily-labs/:id',
+    requireAuth,
+    requireRole('admin', 'super_admin'),
+    (req: AuthenticatedRequest, res) => {
+      const db = repository.getState();
+      const actor = req.currentUser!;
+      const day = (db.dailyLabs || []).find((d) => d.id === req.params.id);
+      if (!day) {
+        res.status(404).json({ error: 'Daily lab assignment not found.' });
+        return;
+      }
+      if (typeof req.body?.enabled === 'boolean') {
+        day.enabled = req.body.enabled;
+      }
+      appendAuditLog(
+        { id: actor.id, name: actor.name, role: actor.role },
+        'DAILY_LAB_ACCESS_UPDATED',
+        'daily_lab',
+        day.id,
+        `Set Day ${day.dayNumber} ("${day.title}") access=${day.enabled ? 'ON' : 'OFF'}.`,
+      );
+      repository.save();
+      broadcastRealtimeEvent('curriculum:updated', {
+        entity: 'daily_lab',
+        id: day.id,
+        enabled: day.enabled,
+      });
+      res.json({ dailyLab: day });
     },
   );
 

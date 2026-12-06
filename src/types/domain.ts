@@ -41,6 +41,7 @@ export interface PublicUser {
   totalScore: number;
   completedLessonIds: string[];
   completedLabKeys?: LabEnvironmentKey[];
+  completedDailyLabIds?: string[];
   createdAt: string;
 }
 
@@ -202,6 +203,19 @@ export interface LabSession {
   providerNotice: string;
 }
 
+export interface AdminActiveLabSession {
+  id: string;
+  userId: string;
+  studentName: string;
+  studentPhone?: string;
+  isDemo: boolean;
+  templateKey: LabEnvironmentKey;
+  templateTitle: string;
+  startedAt: string | null;
+  expiresAt: string | null;
+  remainingSeconds: number;
+}
+
 export interface CertificateRecord {
   id: string;
   userId: string;
@@ -254,4 +268,23 @@ export interface AuthBootstrapState {
   demoPreviewEnabled: boolean;
   allowSelfRegistration: boolean;
   databaseDriver: 'local-file-repository' | 'supabase-postgres';
+}
+
+export type DailyLabDifficulty = 'Beginner' | 'Medium';
+
+export interface DailyLabAssignment {
+  id: string;
+  dayNumber: number;
+  title: string;
+  phase: string;
+  difficulty: DailyLabDifficulty;
+  recommendedLab: LabEnvironmentKey;
+  summary: string;
+  steps: string[];
+  taskPrompt: string;
+  hint: string;
+  points: number;
+  enabled: boolean;
+  acceptedAnswers?: string[];
+  answerExplanation?: string;
 }

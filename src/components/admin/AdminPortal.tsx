@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
   BookOpenCheck,
   Check,
   ClipboardCopy,
@@ -9,11 +10,19 @@ import {
   ShieldAlert,
   UserPlus,
 } from 'lucide-react';
+import {
+  buildStudentActivityFeed,
+  mergeLiveStudentEvents,
+  StudentActivityView,
+} from './StudentActivityView';
+import { AdminDailyLabsView } from './AdminDailyLabsView';
 import type {
+  AdminActiveLabSession,
   AuditLogEntry,
   Batch,
   Challenge,
   Course,
+  DailyLabAssignment,
   InvestigationCase,
   LabTemplate,
   LearningTrack,
@@ -37,6 +46,8 @@ import {
 
 export type AdminSection =
   | 'dashboard'
+  | 'student_activity'
+  | 'daily_labs'
   | 'case_answers'
   | 'users'
   | 'instructors'
@@ -56,8 +67,10 @@ interface AdminWorkspacePayload {
   labTemplates: LabTemplate[];
   cases: InvestigationCase[];
   challenges: Challenge[];
+  dailyLabs?: DailyLabAssignment[];
   submissions: Submission[];
   auditLogs: AuditLogEntry[];
+  activeLabSessions?: AdminActiveLabSession[];
   settings: PlatformSettings;
   reports: {
     totalUsers: number;
@@ -79,7 +92,7 @@ export function AdminPortal({
   onNavigate: (s: AdminSection) => void;
 }) {
   const { user, refreshBootstrap } = useAuth();
-  const { subscribe } = useRealtime();
+  const { connected, byRole, liveStudentActions, subscribe } = useRealtime();
   const [data, setData] = useState<AdminWorkspacePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -259,6 +272,55 @@ export function AdminPortal({
     }
   };
 
+  const handleToggleDailyLab = async (id: string, enabled: boolean) => {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiRequest<{ dailyLab: DailyLabAssignment }>(`/api/admin/daily-labs/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled }),
+      });
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              dailyLabs: (prev.dailyLabs || []).map((d) => (d.id === id ? res.dailyLab : d)),
+            }
+          : prev,
+      );
+      setNotice(
+        `Day ${res.dailyLab.dayNumber} ("${res.dailyLab.title}") access turned ${enabled ? 'ON' : 'OFF'}.`,
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to toggle daily lab access.');
+    }
+  };
+
+  const handleBulkDailyLabAccess = async (payload: {
+    enabled: boolean;
+    fromDay?: number;
+    toDay?: number;
+    phase?: string;
+  }) => {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiRequest<{ updatedCount: number; dailyLabs: DailyLabAssignment[] }>(
+        '/api/admin/daily-labs/bulk-access',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      );
+      setData((prev) => (prev ? { ...prev, dailyLabs: res.dailyLabs } : prev));
+      setNotice(
+        `Updated ${res.updatedCount} daily lab assignments to Access ${payload.enabled ? 'ON' : 'OFF'}.`,
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to bulk-update daily lab access.');
+    }
+  };
+
   const handleDeleteCase = async (caseId: string) => {
     setError(null);
     try {
@@ -363,6 +425,13 @@ export function AdminPortal({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => onNavigate('daily_labs')}
+                  className="px-4 py-2 text-xs sm:text-sm font-medium rounded-md bg-slate-800 border border-slate-700 text-cyan-300 hover:border-cyan-500/50 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  100 Days Labs &amp; Keys ({(data.dailyLabs || []).length})
+                </button>
+                <button
+                  type="button"
                   onClick={() => onNavigate('case_answers')}
                   className="px-4 py-2 text-xs sm:text-sm font-medium rounded-md bg-emerald-500 text-slate-950 hover:bg-emerald-400 whitespace-nowrap shrink-0 cursor-pointer"
                 >
@@ -441,7 +510,182 @@ export function AdminPortal({
               </div>
             </Panel>
           </div>
+
+          {/* LIVE STUDENT ACTIVITY SNAPSHOT */}
+          {(() => {
+            const studentUsers = data.users.filter((u) => u.role === 'student');
+            const activeSessions = data.activeLabSessions || [];
+            const historicalFeed = buildStudentActivityFeed(
+              data.users,
+              data.submissions,
+              data.auditLogs,
+            );
+            const feed = mergeLiveStudentEvents(
+              historicalFeed,
+              liveStudentActions,
+              data.users,
+            );
+            const recentStudents = studentUsers
+              .map((s) => {
+                const subs = data.submissions.filter((sub) => sub.userId === s.id);
+                const solved = subs.filter(
+                  (sub) => sub.status === 'passed' || sub.status === 'graded',
+                ).length;
+                const labsDone = Array.isArray(s.completedLabKeys) ? s.completedLabKeys.length : 0;
+                const activeLab = activeSessions.find((sess) => sess.userId === s.id) || null;
+                const lastEvt = feed.find((e) => e.studentId === s.id) || null;
+                return {
+                  student: s,
+                  solved,
+                  totalSubs: subs.length,
+                  labsDone,
+                  activeLab,
+                  lastEvt,
+                  lastActiveAt: lastEvt?.timestamp || s.createdAt,
+                };
+              })
+              .sort(
+                (a, b) =>
+                  new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime(),
+              )
+              .slice(0, 5);
+
+            return (
+              <Panel className="p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-800/80">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Activity className="w-4 h-4 text-cyan-400" />
+                      <h2 className="text-base font-semibold text-slate-100">
+                        Live Student Actions &amp; Lab Stream
+                      </h2>
+                      <span className="text-slate-600" aria-hidden="true">·</span>
+                      <span
+                        className={`text-xs font-mono ${
+                          connected ? 'text-emerald-400' : 'text-amber-400'
+                        }`}
+                      >
+                        {connected ? 'LIVE' : 'RECONNECTING'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-400 tabular-nums">
+                      {byRole.student} students online · {activeSessions.length} active lab sessions ·{' '}
+                      {liveStudentActions.length} live events streamed via RealtimeProvider
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('student_activity')}
+                    className="px-4 py-2 text-xs font-medium rounded-md bg-cyan-500 text-slate-950 hover:bg-cyan-400 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Open Student Activity
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-7 overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-800/80 text-slate-400 bg-[#080E1A]">
+                        <tr>
+                          <th className="py-2.5 px-3 font-medium">Student</th>
+                          <th className="py-2.5 px-3 font-medium">Phone</th>
+                          <th className="py-2.5 px-3 font-medium text-right">Score</th>
+                          <th className="py-2.5 px-3 font-medium text-right">Solved</th>
+                          <th className="py-2.5 px-3 font-medium text-right">Labs</th>
+                          <th className="py-2.5 px-3 font-medium text-right">Last Activity</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/70">
+                        {recentStudents.map((row) => (
+                          <tr key={row.student.id} className="hover:bg-slate-900/40">
+                            <td className="py-2.5 px-3">
+                              <div className="font-medium text-slate-100">{row.student.name}</div>
+                              <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                                {row.activeLab
+                                  ? `Active Lab: ${row.activeLab.templateTitle}`
+                                  : row.lastEvt
+                                    ? row.lastEvt.label
+                                    : 'Enrolled'}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                              {row.student.phoneNumber || '—'}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono text-cyan-300 tabular-nums">
+                              {row.student.totalScore}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono text-emerald-400 tabular-nums">
+                              {row.solved}/{row.totalSubs}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono text-slate-200 tabular-nums">
+                              {row.labsDone}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono text-slate-400 tabular-nums whitespace-nowrap">
+                              {new Date(row.lastActiveAt).toLocaleTimeString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="lg:col-span-5 divide-y divide-slate-800/80 border-t lg:border-t-0 lg:border-l border-slate-800/80 lg:pl-6">
+                    {feed.slice(0, 6).map((evt) => (
+                      <div key={evt.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {evt.isLive ? (
+                              <span className="font-mono text-[10px] font-semibold text-emerald-400">
+                                LIVE
+                              </span>
+                            ) : null}
+                            <span className="font-medium text-slate-100">{evt.studentName}</span>
+                            <span className="text-slate-600" aria-hidden="true">·</span>
+                            <span className="text-cyan-300 font-medium">{evt.label}</span>
+                          </div>
+                          <div className="mt-0.5 text-slate-400 truncate font-mono text-[11px]">
+                            {evt.detail}
+                          </div>
+                        </div>
+                        <div className="text-right text-[11px] font-mono text-slate-500 shrink-0 tabular-nums whitespace-nowrap">
+                          {new Date(evt.timestamp).toLocaleTimeString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </Panel>
+            );
+          })()}
         </div>
+      ) : null}
+
+      {/* STUDENT ACTIVITY MONITOR */}
+      {section === 'student_activity' ? (
+        <StudentActivityView
+          users={data.users}
+          submissions={data.submissions}
+          auditLogs={data.auditLogs}
+          labTemplates={data.labTemplates}
+          batches={data.batches}
+          activeLabSessions={data.activeLabSessions || []}
+          onUpdateUserStatus={async (id, status) => handleUpdateUser(id, { status })}
+          onOpenSubmissions={() => {
+            setAnswerTab('submissions');
+            onNavigate('case_answers');
+          }}
+        />
+      ) : null}
+
+      {/* 100 DAYS LABS ANSWERS & DAY-BY-DAY ACCESS CONTROL */}
+      {section === 'daily_labs' ? (
+        <AdminDailyLabsView
+          dailyLabs={data.dailyLabs || []}
+          users={data.users}
+          labTemplates={data.labTemplates}
+          onToggleDay={handleToggleDailyLab}
+          onBulkToggle={handleBulkDailyLabAccess}
+        />
       ) : null}
 
       {/* SOLUTIONS & PROBLEM GUIDE + STUDENT SUBMISSIONS (ADMIN ONLY) */}

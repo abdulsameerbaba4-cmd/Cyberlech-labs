@@ -25,7 +25,26 @@ export type RealtimeEventType =
   | 'lab:updated'
   | 'curriculum:updated'
   | 'user:updated'
-  | 'notification:updated';
+  | 'notification:updated'
+  | 'student:activity';
+
+export interface LiveStudentAction {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentPhone?: string;
+  isDemo?: boolean;
+  category: 'labs' | 'cases_challenges' | 'checkin_lessons';
+  action: string;
+  label: string;
+  detail: string;
+  templateKey?: string;
+  labTitle?: string;
+  command?: string;
+  outcomeText?: string;
+  outcomeTone?: 'emerald' | 'amber' | 'cyan' | 'red';
+  timestamp: string;
+}
 
 export interface RealtimeEvent {
   type: RealtimeEventType;
@@ -40,6 +59,8 @@ interface RealtimeContextValue {
   onlineCount: number;
   byRole: Record<UserRole, number>;
   lastEvent: RealtimeEvent | null;
+  liveStudentActions: LiveStudentAction[];
+  clearLiveStudentActions: () => void;
   subscribe: (listener: RealtimeListener) => () => void;
 }
 
@@ -50,6 +71,47 @@ const EMPTY_ROLES: Record<UserRole, number> = {
   super_admin: 0,
 };
 
+function parseLiveStudentAction(event: RealtimeEvent): LiveStudentAction | null {
+  if (event.type !== 'student:activity' || !event.payload) return null;
+  const p = event.payload;
+  const studentId = typeof p.studentId === 'string' ? p.studentId : '';
+  const studentName = typeof p.studentName === 'string' ? p.studentName : '';
+  const action = typeof p.action === 'string' ? p.action : '';
+  const label = typeof p.label === 'string' ? p.label : '';
+  const detail = typeof p.detail === 'string' ? p.detail : '';
+  if (!studentId || !studentName || !action || !label) return null;
+
+  const rawCategory = p.category;
+  const category: LiveStudentAction['category'] =
+    rawCategory === 'labs' || rawCategory === 'cases_challenges' || rawCategory === 'checkin_lessons'
+      ? rawCategory
+      : 'labs';
+
+  const rawTone = p.outcomeTone;
+  const outcomeTone: LiveStudentAction['outcomeTone'] =
+    rawTone === 'emerald' || rawTone === 'amber' || rawTone === 'cyan' || rawTone === 'red'
+      ? rawTone
+      : undefined;
+
+  return {
+    id: typeof p.id === 'string' && p.id ? p.id : `rt-${action}-${studentId}-${event.timestamp}`,
+    studentId,
+    studentName,
+    studentPhone: typeof p.studentPhone === 'string' ? p.studentPhone : undefined,
+    isDemo: typeof p.isDemo === 'boolean' ? p.isDemo : undefined,
+    category,
+    action,
+    label,
+    detail,
+    templateKey: typeof p.templateKey === 'string' ? p.templateKey : undefined,
+    labTitle: typeof p.labTitle === 'string' ? p.labTitle : undefined,
+    command: typeof p.command === 'string' ? p.command : undefined,
+    outcomeText: typeof p.outcomeText === 'string' ? p.outcomeText : undefined,
+    outcomeTone,
+    timestamp: typeof p.timestamp === 'string' && p.timestamp ? p.timestamp : event.timestamp,
+  };
+}
+
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
 
 export function RealtimeProvider({ children }: { children: React.ReactNode }) {
@@ -58,6 +120,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const [onlineCount, setOnlineCount] = useState(0);
   const [byRole, setByRole] = useState<Record<UserRole, number>>(EMPTY_ROLES);
   const [lastEvent, setLastEvent] = useState<RealtimeEvent | null>(null);
+  const [liveStudentActions, setLiveStudentActions] = useState<LiveStudentAction[]>([]);
 
   const listenersRef = useRef<Set<RealtimeListener>>(new Set());
   const wsRef = useRef<WebSocket | null>(null);
@@ -69,6 +132,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     return () => {
       listenersRef.current.delete(listener);
     };
+  }, []);
+
+  const clearLiveStudentActions = useCallback(() => {
+    setLiveStudentActions([]);
   }, []);
 
   useEffect(() => {
@@ -84,7 +151,12 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       setConnected(false);
       setOnlineCount(0);
       setByRole(EMPTY_ROLES);
+      setLiveStudentActions([]);
       return;
+    }
+
+    if (user.role !== 'admin' && user.role !== 'super_admin') {
+      setLiveStudentActions([]);
     }
 
     let cancelled = false;
@@ -120,6 +192,16 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
                 instructor: rolesPayload.instructor || 0,
                 admin: rolesPayload.admin || 0,
                 super_admin: rolesPayload.super_admin || 0,
+              });
+            }
+          } else if (event.type === 'student:activity') {
+            const parsedAction = parseLiveStudentAction(event);
+            if (parsedAction) {
+              setLiveStudentActions((prev) => {
+                if (prev.some((item) => item.id === parsedAction.id)) {
+                  return prev;
+                }
+                return [parsedAction, ...prev].slice(0, 100);
               });
             }
           }
@@ -175,6 +257,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         onlineCount,
         byRole,
         lastEvent,
+        liveStudentActions,
+        clearLiveStudentActions,
         subscribe,
       }}
     >

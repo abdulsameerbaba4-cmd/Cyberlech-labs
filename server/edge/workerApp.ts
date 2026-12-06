@@ -1,11 +1,13 @@
 import type {
   AuthBootstrapState,
   Challenge,
+  DailyLabAssignment,
   InvestigationCase,
   LabEnvironmentKey,
   PublicUser,
   UserRole,
 } from '../../src/types/domain.ts';
+import type { StoredDailyLabAssignment } from '../db/dailyLabsSeed.ts';
 import {
   createInitialSeedState,
   type DatabaseState,
@@ -103,6 +105,9 @@ function sanitizeUser(user: StoredUser, includePhone = false): PublicUser {
   const normalized = {
     ...rest,
     completedLabKeys: Array.isArray(rest.completedLabKeys) ? rest.completedLabKeys : [],
+    completedDailyLabIds: Array.isArray(rest.completedDailyLabIds)
+      ? rest.completedDailyLabIds
+      : [],
   };
   return {
     ...normalized,
@@ -118,6 +123,23 @@ function stripChallengeAnswer(ch: StoredChallenge): Challenge {
 function stripCaseAnswers(c: StoredCase): InvestigationCase {
   const { questionAnswers: _hidden, ...safe } = c;
   return safe;
+}
+
+function stripDailyLabForStudent(day: StoredDailyLabAssignment): DailyLabAssignment {
+  const { acceptedAnswers: _answers, answerExplanation: _explanation, ...safe } = day;
+  if (!day.enabled) {
+    return {
+      ...safe,
+      steps: [],
+      taskPrompt: 'Locked by Administrator — this day will unlock when enabled for your cohort.',
+      hint: '',
+    };
+  }
+  return safe;
+}
+
+function normalizeDailyAnswer(value: string): string {
+  return value.trim().replace(/^['"`]+|['"`]+$/g, '').trim().toLowerCase();
 }
 
 function appendAuditLog(
@@ -429,6 +451,46 @@ function broadcastEdgeEvent(
   }
 }
 
+function emitStudentActivityEdge(
+  actor: StoredUser,
+  params: {
+    id?: string;
+    category: 'labs' | 'cases_challenges' | 'checkin_lessons';
+    action: string;
+    label: string;
+    detail: string;
+    templateKey?: string;
+    labTitle?: string;
+    command?: string;
+    outcomeText?: string;
+    outcomeTone?: 'emerald' | 'amber' | 'cyan' | 'red';
+  },
+): void {
+  if (actor.role !== 'student') return;
+  const timestamp = new Date().toISOString();
+  broadcastEdgeEvent(
+    'student:activity',
+    {
+      id: params.id || `rt-${globalThis.crypto.randomUUID().slice(0, 12)}`,
+      studentId: actor.id,
+      studentName: actor.name,
+      studentPhone: actor.phoneNumber || '',
+      isDemo: actor.isDemo,
+      category: params.category,
+      action: params.action,
+      label: params.label,
+      detail: params.detail,
+      templateKey: params.templateKey,
+      labTitle: params.labTitle,
+      command: params.command,
+      outcomeText: params.outcomeText,
+      outcomeTone: params.outcomeTone,
+      timestamp,
+    },
+    { roles: ['admin', 'super_admin'] },
+  );
+}
+
 async function handleWebSocketUpgrade(
   request: Request,
   env: EdgeEnv,
@@ -612,6 +674,7 @@ async function routeWorkerApi(
         totalScore: 0,
         completedLessonIds: [],
         completedLabKeys: [],
+        completedDailyLabIds: [],
         createdAt: new Date().toISOString(),
         passwordHash: null,
       };
@@ -643,6 +706,14 @@ async function routeWorkerApi(
       { userId: user.id, action: 'checkin' },
       { roles: ['admin', 'super_admin', 'instructor'] },
     );
+    emitStudentActivityEdge(user, {
+      category: 'checkin_lessons',
+      action: 'checkin',
+      label: 'Learner Check-In',
+      detail: `Checked into portal (${user.name})`,
+      outcomeText: 'Online',
+      outcomeTone: 'emerald',
+    });
     return jsonResponse(
       { user: publicUser, token },
       200,
@@ -753,6 +824,7 @@ async function routeWorkerApi(
       totalScore: 0,
       completedLessonIds: [],
       completedLabKeys: [],
+      completedDailyLabIds: [],
       createdAt: new Date().toISOString(),
       passwordHash: await hashPasswordEdge(password),
     };
@@ -869,6 +941,10 @@ async function routeWorkerApi(
       batches: db.batches.filter((b) => currentUser.batchIds.includes(b.id)),
       labTemplates: enabledTemplates,
       startedLabKeys: Array.from(startedSet),
+      dailyLabs: (db.dailyLabs || [])
+        .slice()
+        .sort((a, b) => a.dayNumber - b.dayNumber)
+        .map(stripDailyLabForStudent),
     });
   }
 
@@ -884,6 +960,29 @@ async function routeWorkerApi(
     } else {
       currentUser.completedLessonIds.push(lessonId);
       currentUser.totalScore += 20;
+      appendAuditLog(
+        db,
+        { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+        'LESSON_COMPLETED',
+        'lesson',
+        lesson.id,
+        `Completed lesson "${lesson.title}" (+20 pts).`,
+      );
+    }
+    broadcastEdgeEvent(
+      'user:updated',
+      { userId: currentUser.id, action: 'lesson_toggled', lessonId },
+      { userId: currentUser.id, roles: ['instructor', 'admin', 'super_admin'] },
+    );
+    if (!exists) {
+      emitStudentActivityEdge(currentUser, {
+        category: 'checkin_lessons',
+        action: 'lesson_completed',
+        label: 'Lesson Completed',
+        detail: `Completed lesson "${lesson.title}"`,
+        outcomeText: '+20 pts',
+        outcomeTone: 'emerald',
+      });
     }
     return jsonResponse({ completed: !exists, user: sanitizeUser(currentUser) });
   }
@@ -901,8 +1000,108 @@ async function routeWorkerApi(
     } else {
       currentUser.completedLabKeys = [...current, templateKey];
       currentUser.totalScore += 25;
+      appendAuditLog(
+        db,
+        { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+        'DEMO_LAB_COMPLETED',
+        'lab',
+        templateKey,
+        `Marked simulated ${template.title} as completed (+25 pts).`,
+      );
     }
+    broadcastEdgeEvent(
+      'lab:updated',
+      { userId: currentUser.id, templateKey, completed: !exists },
+      { userId: currentUser.id, roles: ['instructor', 'admin', 'super_admin'] },
+    );
+    emitStudentActivityEdge(currentUser, {
+      category: 'labs',
+      action: exists ? 'lab_reopened' : 'lab_completed',
+      label: exists ? 'Lab Reopened' : 'Lab Completed',
+      detail: exists ? `Unmarked ${template.title}` : `Completed ${template.title}`,
+      templateKey,
+      labTitle: template.title,
+      outcomeText: exists ? 'Reopened' : '+25 pts',
+      outcomeTone: exists ? 'amber' : 'emerald',
+    });
     return jsonResponse({ completed: !exists, user: sanitizeUser(currentUser) });
+  }
+
+  const dailyLabSubmitMatch = path.match(/^\/api\/student\/daily-labs\/([^/]+)\/submit$/);
+  if (dailyLabSubmitMatch && method === 'POST') {
+    const dayId = cleanText(decodeURIComponent(dailyLabSubmitMatch[1]), 40);
+    const day = (db.dailyLabs || []).find((d) => d.id === dayId);
+    if (!day) {
+      return jsonResponse({ error: 'Daily lab assignment not found.' }, 404);
+    }
+    if (!day.enabled) {
+      return jsonResponse(
+        { error: `Day ${day.dayNumber} is currently locked by an administrator.` },
+        403,
+      );
+    }
+
+    const body = await parseJsonBody(request);
+    const rawAnswer = cleanText(body.answer, 200);
+    if (!rawAnswer) {
+      return jsonResponse({ error: 'Enter an answer before submitting.' }, 400);
+    }
+
+    const normalizedSubmission = normalizeDailyAnswer(rawAnswer);
+    const isMatch = day.acceptedAnswers.some(
+      (accepted) => normalizeDailyAnswer(accepted) === normalizedSubmission,
+    );
+
+    if (!isMatch) {
+      return jsonResponse({
+        correct: false,
+        alreadyCompleted: false,
+        pointsAwarded: 0,
+        message: 'Answer did not match yet. Run the command in the steps or open the hint.',
+      });
+    }
+
+    const completedIds = Array.isArray(currentUser.completedDailyLabIds)
+      ? currentUser.completedDailyLabIds
+      : [];
+    const alreadyCompleted = completedIds.includes(day.id);
+
+    if (!alreadyCompleted) {
+      currentUser.completedDailyLabIds = [...completedIds, day.id];
+      currentUser.totalScore += day.points;
+      appendAuditLog(
+        db,
+        { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+        'DAILY_LAB_COMPLETED',
+        'daily_lab',
+        day.id,
+        `Solved Day ${day.dayNumber}: "${day.title}" (+${day.points} pts).`,
+      );
+      broadcastEdgeEvent(
+        'user:updated',
+        { userId: currentUser.id, action: 'daily_lab_completed', dayId: day.id },
+        { userId: currentUser.id, roles: ['instructor', 'admin', 'super_admin'] },
+      );
+      emitStudentActivityEdge(currentUser, {
+        category: 'labs',
+        action: 'daily_lab_completed',
+        label: 'Daily Lab Solved',
+        detail: `Day ${day.dayNumber} · ${day.title}`,
+        templateKey: day.recommendedLab,
+        outcomeText: `+${day.points} pts`,
+        outcomeTone: 'emerald',
+      });
+    }
+
+    return jsonResponse({
+      correct: true,
+      alreadyCompleted,
+      pointsAwarded: alreadyCompleted ? 0 : day.points,
+      message: alreadyCompleted
+        ? `Day ${day.dayNumber} answer verified (points previously awarded).`
+        : `Correct! Day ${day.dayNumber} solved (+${day.points} pts).`,
+      user: sanitizeUser(currentUser),
+    });
   }
 
   const challengeSubmitMatch = path.match(/^\/api\/student\/challenges\/([^/]+)\/submit$/);
@@ -952,6 +1151,14 @@ async function routeWorkerApi(
 
     db.submissions.unshift(submission);
     if (isMatch && !alreadyPassed) currentUser.totalScore += scoreAwarded;
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'CHALLENGE_SUBMITTED',
+      'challenge',
+      challenge.id,
+      `Submitted challenge "${challenge.title}" -> ${submission.status}.`,
+    );
     broadcastEdgeEvent(
       'submission:created',
       {
@@ -965,6 +1172,15 @@ async function routeWorkerApi(
       },
       { userId: currentUser.id, roles: ['instructor', 'admin', 'super_admin'] },
     );
+    emitStudentActivityEdge(currentUser, {
+      id: `sub-${submission.id}`,
+      category: 'cases_challenges',
+      action: 'challenge_submitted',
+      label: 'Challenge Submission',
+      detail: challenge.title,
+      outcomeText: `${submission.status === 'passed' ? 'Passed' : 'Incorrect'} · ${submission.scoreAwarded}/${submission.maxScore} pts`,
+      outcomeTone: submission.status === 'passed' ? 'emerald' : 'red',
+    });
     return jsonResponse({ submission, user: sanitizeUser(currentUser) });
   }
 
@@ -1018,6 +1234,14 @@ async function routeWorkerApi(
       isDemo: currentUser.isDemo,
     };
     db.submissions.unshift(submission);
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'CASE_REPORT_SUBMITTED',
+      'case',
+      targetCase.id,
+      `Submitted investigation report for ${targetCase.caseCode}.`,
+    );
     broadcastEdgeEvent(
       'submission:created',
       {
@@ -1031,6 +1255,15 @@ async function routeWorkerApi(
       },
       { userId: currentUser.id, roles: ['instructor', 'admin', 'super_admin'] },
     );
+    emitStudentActivityEdge(currentUser, {
+      id: `sub-${submission.id}`,
+      category: 'cases_challenges',
+      action: 'case_submitted',
+      label: 'Case Submission',
+      detail: targetCase.title,
+      outcomeText: `Pending Review · ${submission.scoreAwarded}/${submission.maxScore} pts`,
+      outcomeTone: 'amber',
+    });
     return jsonResponse({ submission }, 201);
   }
 
@@ -1093,14 +1326,54 @@ async function routeWorkerApi(
         { userId: currentUser.id, templateKey, action: 'start' },
         { userId: currentUser.id, roles: ['admin', 'super_admin'] },
       );
+      emitStudentActivityEdge(currentUser, {
+        category: 'labs',
+        action: 'lab_start',
+        label: 'Lab Session Started',
+        detail: `Launched ${template.title}`,
+        templateKey,
+        labTitle: template.title,
+        outcomeText: 'Running',
+        outcomeTone: 'emerald',
+      });
       return jsonResponse({ session });
     }
     if (action === 'stop') {
       const session = labProvider.stopSession(currentUser.id, templateKey);
+      broadcastEdgeEvent(
+        'lab:updated',
+        { userId: currentUser.id, templateKey, action: 'stop' },
+        { userId: currentUser.id, roles: ['admin', 'super_admin'] },
+      );
+      emitStudentActivityEdge(currentUser, {
+        category: 'labs',
+        action: 'lab_stop',
+        label: 'Lab Session Stopped',
+        detail: `Stopped ${template.title}`,
+        templateKey,
+        labTitle: template.title,
+        outcomeText: 'Stopped',
+        outcomeTone: 'amber',
+      });
       return jsonResponse({ session });
     }
     if (action === 'reset') {
       const session = labProvider.resetSession(currentUser.id, template, duration);
+      broadcastEdgeEvent(
+        'lab:updated',
+        { userId: currentUser.id, templateKey, action: 'reset' },
+        { userId: currentUser.id, roles: ['admin', 'super_admin'] },
+      );
+      emitStudentActivityEdge(currentUser, {
+        category: 'labs',
+        action: 'lab_reset',
+        label: 'Lab Workspace Reset',
+        detail: `Reset ${template.title} session`,
+        templateKey,
+        labTitle: template.title,
+        outcomeText: 'Reset',
+        outcomeTone: 'cyan',
+      });
       return jsonResponse({ session });
     }
     return jsonResponse({ error: 'Invalid lab action. Use start, stop, or reset.' }, 400);
@@ -1110,7 +1383,29 @@ async function routeWorkerApi(
     const body = await parseJsonBody(request);
     const templateKey = cleanText(body.templateKey, 40) as LabEnvironmentKey;
     const command = cleanText(body.command, 300);
-    return jsonResponse(labProvider.executeDemoCommand(currentUser.id, templateKey, command));
+    const result = labProvider.executeDemoCommand(currentUser.id, templateKey, command);
+    const template = db.labTemplates.find((t) => t.key === templateKey);
+    const labTitle = template?.title || templateKey;
+    if (command.trim().length > 0) {
+      const firstLine = result.output[0] || '';
+      const inactive = firstLine.includes('[Simulation Inactive]');
+      emitStudentActivityEdge(currentUser, {
+        category: 'labs',
+        action: 'lab_command',
+        label: 'Lab Command',
+        detail: `${labTitle} · $ ${command}`,
+        templateKey,
+        labTitle,
+        command,
+        outcomeText: inactive
+          ? 'Lab Idle'
+          : result.clear
+            ? 'Cleared'
+            : `${result.output.length} lines`,
+        outcomeTone: inactive ? 'amber' : 'cyan',
+      });
+    }
+    return jsonResponse(result);
   }
 
   if (path === '/api/labs/mentor' && method === 'POST') {
@@ -1173,6 +1468,16 @@ async function routeWorkerApi(
         });
         const text = (response.text || '').trim();
         if (text) {
+          emitStudentActivityEdge(currentUser, {
+            category: 'labs',
+            action: 'lab_mentor',
+            label: 'Lab Mentor Hint',
+            detail: `${template.title} · "${question.slice(0, 90)}"`,
+            templateKey,
+            labTitle: template.title,
+            outcomeText: `Tier ${hintLevel} Hint`,
+            outcomeTone: 'cyan',
+          });
           return jsonResponse({
             reply: text,
             hintLevel,
@@ -1193,6 +1498,16 @@ async function routeWorkerApi(
           ? `Compare protocol, port, process, or policy rows across \`${toolsList}\` to isolate anomalies rather than guessing.`
           : `Focus on the specific output line showing unexpected access, cleartext traffic, or unauthorized state change from \`${toolsList}\`, then verify your finding in Practice Mode without skipping verification.`;
 
+    emitStudentActivityEdge(currentUser, {
+      category: 'labs',
+      action: 'lab_mentor',
+      label: 'Lab Mentor Hint',
+      detail: `${template.title} · "${question.slice(0, 90)}"`,
+      templateKey,
+      labTitle: template.title,
+      outcomeText: `Tier ${hintLevel} Hint`,
+      outcomeTone: 'cyan',
+    });
     return jsonResponse({
       reply: `Lab Mentor (${template.title} · Tier ${hintLevel} Guidance): ${levelGuidance}`,
       hintLevel,
@@ -1259,6 +1574,26 @@ async function routeWorkerApi(
 
   if (path === '/api/admin/workspace' && method === 'GET') {
     if (!isAdmin) return jsonResponse({ error: 'Access denied. Required role: admin or super_admin.' }, 403);
+    const activeLabSessions = labProvider
+      .listActiveSessions()
+      .map((sess) => {
+        const owner = db.users.find((u) => u.id === sess.userId);
+        if (!owner || owner.role !== 'student') return null;
+        return {
+          id: sess.id,
+          userId: sess.userId,
+          studentName: owner.name,
+          studentPhone: owner.phoneNumber || '',
+          isDemo: owner.isDemo,
+          templateKey: sess.templateKey,
+          templateTitle: sess.templateTitle,
+          startedAt: sess.startedAt,
+          expiresAt: sess.expiresAt,
+          remainingSeconds: sess.remainingSeconds,
+        };
+      })
+      .filter(Boolean);
+
     return jsonResponse({
       users: db.users.map((u) => sanitizeUser(u, true)),
       tracks: db.tracks,
@@ -1267,8 +1602,10 @@ async function routeWorkerApi(
       labTemplates: db.labTemplates,
       cases: db.cases,
       challenges: db.challenges,
+      dailyLabs: (db.dailyLabs || []).slice().sort((a, b) => a.dayNumber - b.dayNumber),
       submissions: db.submissions,
       auditLogs: db.auditLogs,
+      activeLabSessions,
       settings: db.settings,
       reports: {
         totalUsers: db.users.length,
@@ -1321,6 +1658,7 @@ async function routeWorkerApi(
       totalScore: 0,
       completedLessonIds: [],
       completedLabKeys: [],
+      completedDailyLabIds: [],
       createdAt: new Date().toISOString(),
       passwordHash,
     };
@@ -1441,6 +1779,77 @@ async function routeWorkerApi(
     );
     broadcastEdgeEvent('curriculum:updated', { entity: 'lab_template', id: tpl.id });
     return jsonResponse({ labTemplate: tpl });
+  }
+
+  if (path === '/api/admin/daily-labs/bulk-access' && method === 'POST') {
+    if (!isAdmin) return jsonResponse({ error: 'Access denied.' }, 403);
+    const body = await parseJsonBody(request);
+    if (typeof body.enabled !== 'boolean') {
+      return jsonResponse({ error: 'Specify enabled: true or false.' }, 400);
+    }
+
+    const enabled = body.enabled;
+    const phase = cleanText(body.phase, 140);
+    const hasRange = body.fromDay !== undefined || body.toDay !== undefined;
+    const rawFrom = Number(body.fromDay ?? 1);
+    const rawTo = Number(body.toDay ?? 100);
+    const minDay = Math.max(1, Math.min(100, Number.isFinite(rawFrom) ? Math.min(rawFrom, rawTo) : 1));
+    const maxDay = Math.max(1, Math.min(100, Number.isFinite(rawTo) ? Math.max(rawFrom, rawTo) : 100));
+
+    let updatedCount = 0;
+    const allDays = db.dailyLabs || [];
+    for (const day of allDays) {
+      const matchesPhase = !phase || day.phase === phase;
+      const matchesRange = !hasRange || (day.dayNumber >= minDay && day.dayNumber <= maxDay);
+      if (matchesPhase && matchesRange) {
+        day.enabled = enabled;
+        updatedCount += 1;
+      }
+    }
+
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'DAILY_LAB_BULK_ACCESS_UPDATED',
+      'daily_lab',
+      phase || `${minDay}-${maxDay}`,
+      `Set ${updatedCount} daily labs to ${enabled ? 'ON' : 'OFF'}${phase ? ` (${phase})` : ` (Days ${minDay}–${maxDay})`}.`,
+    );
+    broadcastEdgeEvent('curriculum:updated', {
+      entity: 'daily_labs_bulk',
+      enabled,
+    });
+    return jsonResponse({
+      updatedCount,
+      dailyLabs: allDays.slice().sort((a, b) => a.dayNumber - b.dayNumber),
+    });
+  }
+
+  const adminDailyLabPatchMatch = path.match(/^\/api\/admin\/daily-labs\/([^/]+)$/);
+  if (adminDailyLabPatchMatch && method === 'PATCH') {
+    if (!isAdmin) return jsonResponse({ error: 'Access denied.' }, 403);
+    const day = (db.dailyLabs || []).find(
+      (d) => d.id === decodeURIComponent(adminDailyLabPatchMatch[1]),
+    );
+    if (!day) return jsonResponse({ error: 'Daily lab assignment not found.' }, 404);
+    const body = await parseJsonBody(request);
+    if (typeof body.enabled === 'boolean') {
+      day.enabled = body.enabled;
+    }
+    appendAuditLog(
+      db,
+      { id: currentUser.id, name: currentUser.name, role: currentUser.role },
+      'DAILY_LAB_ACCESS_UPDATED',
+      'daily_lab',
+      day.id,
+      `Set Day ${day.dayNumber} ("${day.title}") access=${day.enabled ? 'ON' : 'OFF'}.`,
+    );
+    broadcastEdgeEvent('curriculum:updated', {
+      entity: 'daily_lab',
+      id: day.id,
+      enabled: day.enabled,
+    });
+    return jsonResponse({ dailyLab: day });
   }
 
   const adminCaseDeleteMatch = path.match(/^\/api\/admin\/cases\/([^/]+)$/);

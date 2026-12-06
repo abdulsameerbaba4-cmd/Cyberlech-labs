@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import {
+  Activity,
   Award,
   BarChart3,
   Bell,
   BookOpen,
+  CalendarCheck2,
   ClipboardCheck,
   Compass,
   FileText,
@@ -42,6 +44,7 @@ interface NavItem {
 
 const STUDENT_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Learning Dashboard', icon: LayoutDashboard },
+  { id: 'daily_labs', label: '100 Days Labs', icon: CalendarCheck2 },
   { id: 'paths', label: 'Learning Paths', icon: Compass },
   { id: 'courses', label: 'Courses & Lessons', icon: BookOpen },
   { id: 'challenges', label: 'Practical Challenges', icon: Flag },
@@ -69,6 +72,8 @@ const INSTRUCTOR_NAV: NavItem[] = [
 
 const ADMIN_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Admin Dashboard', icon: LayoutDashboard },
+  { id: 'student_activity', label: 'Student Activity', icon: Activity },
+  { id: 'daily_labs', label: '100 Days Labs & Keys', icon: CalendarCheck2 },
   { id: 'case_answers', label: 'Solutions & Problem Guide', icon: ClipboardCheck },
   { id: 'users', label: 'User Management', icon: Users },
   { id: 'instructors', label: 'Instructors', icon: Compass },

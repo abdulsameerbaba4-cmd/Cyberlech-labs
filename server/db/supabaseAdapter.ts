@@ -151,10 +151,28 @@ export function reconcileDatabaseStateWithSeed(
     }
   }
 
+  if (!Array.isArray(parsed.dailyLabs)) {
+    parsed.dailyLabs = seed.dailyLabs;
+    changed = true;
+  } else {
+    const existingDailyIds = new Set(parsed.dailyLabs.map((d) => d.id));
+    for (const seedDay of seed.dailyLabs) {
+      if (!existingDailyIds.has(seedDay.id)) {
+        parsed.dailyLabs.push(seedDay);
+        changed = true;
+      }
+    }
+  }
+
   for (const existingUser of parsed.users) {
     if (!Array.isArray(existingUser.completedLabKeys)) {
       const seedMatch = seed.users.find((su) => su.id === existingUser.id);
       existingUser.completedLabKeys = seedMatch?.completedLabKeys || [];
+      changed = true;
+    }
+    if (!Array.isArray(existingUser.completedDailyLabIds)) {
+      const seedMatch = seed.users.find((su) => su.id === existingUser.id);
+      existingUser.completedDailyLabIds = seedMatch?.completedDailyLabIds || [];
       changed = true;
     }
     if (existingUser.isDemo) {

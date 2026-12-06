@@ -9,7 +9,8 @@ export type RealtimeEventType =
   | 'lab:updated'
   | 'curriculum:updated'
   | 'user:updated'
-  | 'notification:updated';
+  | 'notification:updated'
+  | 'student:activity';
 
 export interface RealtimeEnvelope {
   type: RealtimeEventType;

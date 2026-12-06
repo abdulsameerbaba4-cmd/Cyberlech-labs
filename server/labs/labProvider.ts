@@ -9,6 +9,7 @@ export interface LabCommandResult {
 export interface LabProvider {
   readonly mode: 'demo-simulated';
   getSession(userId: string, templateKey: LabEnvironmentKey): LabSession | null;
+  listActiveSessions(): LabSession[];
   startSession(userId: string, template: LabTemplate, durationMinutes: number): LabSession;
   stopSession(userId: string, templateKey: LabEnvironmentKey): LabSession | null;
   resetSession(userId: string, template: LabTemplate, durationMinutes: number): LabSession;
@@ -107,6 +108,21 @@ class DemoLabProvider implements LabProvider {
       }
     }
     return { ...existing };
+  }
+
+  listActiveSessions(): LabSession[] {
+    const active: LabSession[] = [];
+    for (const session of this.sessions.values()) {
+      const refreshed = this.getSession(session.userId, session.templateKey);
+      if (refreshed && refreshed.state === 'running') {
+        active.push(refreshed);
+      }
+    }
+    return active.sort((a, b) => {
+      const ta = a.startedAt ? new Date(a.startedAt).getTime() : 0;
+      const tb = b.startedAt ? new Date(b.startedAt).getTime() : 0;
+      return tb - ta;
+    });
   }
 
   startSession(userId: string, template: LabTemplate, durationMinutes: number): LabSession {
