@@ -1,5 +1,5 @@
 {
-  "name": "TGMSC & CCC Cybersecurity Labs",
+  "name": "Cybersecurity Labs",
   "description": "Learn. Practice. Investigate. Defend. Full-stack cybersecurity training, incident investigation, and lab platform.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

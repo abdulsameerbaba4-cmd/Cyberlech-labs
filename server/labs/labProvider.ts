@@ -24,7 +24,7 @@ const DEMO_NOTICE =
 
 const ENV_BANNERS: Record<LabEnvironmentKey, string[]> = {
   terminal: [
-    'TGMSC & CCC Browser Terminal [Simulation Shell]',
+    'Cybersecurity Labs Browser Terminal [Simulation Shell]',
     'Type `help` to inspect available synthetic diagnostic commands.',
   ],
   networking_firewall: [
@@ -574,7 +574,7 @@ class DemoLabProvider implements LabProvider {
           output: [
             '=== Wireshark Follow TCP Stream (tcp.stream eq 12) [SYNTHETIC] ===',
             'POST /admin/login HTTP/1.1',
-            'Host: legacy-portal.tgmsc.local',
+            'Host: legacy-portal.cyberlabs.local',
             'Content-Type: application/x-www-form-urlencoded',
             'User-Agent: Mozilla/5.0 (Windows NT 10.0)',
             '',
@@ -860,7 +860,7 @@ class DemoLabProvider implements LabProvider {
             'NGFW-PA-01 Layer-7 App-ID Inspection Summary [SIMULATED]',
             'RuleName          SrcIP        DstPort  Claimed   Detected App-ID   Action            TLS-SNI',
             '----------------  -----------  -------  --------  ----------------  ----------------  ------------------------',
-            'Allow-Corp-HTTPS  10.18.5.12   443      ssl       web-browsing      allow             intranet.tgmsc.example',
+            'Allow-Corp-HTTPS  10.18.5.12   443      ssl       web-browsing      allow             intranet.cyberlabs.example',
             'Allow-Corp-HTTPS  10.18.5.44   443      ssl       ssh-over-tls      alert -> block    tunnel-relay-x.example',
           ],
         };
@@ -943,7 +943,7 @@ class DemoLabProvider implements LabProvider {
           executedAt,
           output: [
             'Extracted Printable Strings from invoice_viewer.exe [SYNTHETIC]',
-            '  0x0014A20  Global\\TGMSC_Mtx_9914',
+            '  0x0014A20  Global\\Cyber_Mtx_9914',
             '  0x0014A88  C:\\Users\\Public\\svcupd.dll',
             '  0x0014B10  https://payload-stage2.bad-telemetry.example/gate.php',
             '  0x0014B72  Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
@@ -966,7 +966,7 @@ class DemoLabProvider implements LabProvider {
           output: [
             'Dynamic Sandbox Detonation Report (120s Isolated Trace — SIMULATED)',
             '  Process Tree: invoice_viewer.exe (PID 3308) -> svchost.exe (Hollowed PID 4102)',
-            '  Mutex Created: Global\\TGMSC_Mtx_9914',
+            '  Mutex Created: Global\\Cyber_Mtx_9914',
             '  File Dropped:  C:\\Users\\Public\\svcupd.dll',
             '  Network C2:    HTTPS POST 203.0.113.222:443 (Host: payload-stage2.bad-telemetry.example)',
           ],
@@ -1138,7 +1138,7 @@ class DemoLabProvider implements LabProvider {
           executedAt,
           output: [
             'Sample: invoice_viewer.exe | Section: UPX1 (Entropy 7.92) | YARA: Win32_Dropper_Hollowing_Gen2',
-            'Imports: VirtualAllocEx, WriteProcessMemory, CreateRemoteThread | Mutex: Global\\TGMSC_Mtx_9914',
+            'Imports: VirtualAllocEx, WriteProcessMemory, CreateRemoteThread | Mutex: Global\\Cyber_Mtx_9914',
             'Sandbox C2: 203.0.113.222:443 (payload-stage2.bad-telemetry.example)',
           ],
         };

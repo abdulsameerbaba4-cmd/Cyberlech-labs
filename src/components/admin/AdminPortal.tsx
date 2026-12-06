@@ -338,7 +338,7 @@ export function AdminPortal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'tgmsc-ccc-cohort-report.csv';
+    a.download = 'cyberlabs-cohort-report.csv';
     a.click();
     URL.revokeObjectURL(url);
   };

@@ -97,13 +97,13 @@ export function PortalShell() {
 
   // Active portal section keyed cleanly per role and preserved across page refreshes
   const [studentSection, setStudentSection] = useState<StudentSection>(() =>
-    readSavedSection<StudentSection>('tgmsc_section_student', 'dashboard'),
+    readSavedSection<StudentSection>('cyberlabs_section_student', 'dashboard'),
   );
   const [instructorSection, setInstructorSection] = useState<InstructorSection>(() =>
-    readSavedSection<InstructorSection>('tgmsc_section_instructor', 'dashboard'),
+    readSavedSection<InstructorSection>('cyberlabs_section_instructor', 'dashboard'),
   );
   const [adminSection, setAdminSection] = useState<AdminSection>(() =>
-    readSavedSection<AdminSection>('tgmsc_section_admin', 'dashboard'),
+    readSavedSection<AdminSection>('cyberlabs_section_admin', 'dashboard'),
   );
   const [searchTarget, setSearchTarget] = useState<GlobalSearchTarget | null>(null);
 
@@ -126,13 +126,13 @@ export function PortalShell() {
   const handleSelectNav = (id: string) => {
     if (user.role === 'student') {
       setStudentSection(id as StudentSection);
-      try { window.sessionStorage.setItem('tgmsc_section_student', id); } catch { /* ignore */ }
+      try { window.sessionStorage.setItem('cyberlabs_section_student', id); } catch { /* ignore */ }
     } else if (user.role === 'instructor') {
       setInstructorSection(id as InstructorSection);
-      try { window.sessionStorage.setItem('tgmsc_section_instructor', id); } catch { /* ignore */ }
+      try { window.sessionStorage.setItem('cyberlabs_section_instructor', id); } catch { /* ignore */ }
     } else {
       setAdminSection(id as AdminSection);
-      try { window.sessionStorage.setItem('tgmsc_section_admin', id); } catch { /* ignore */ }
+      try { window.sessionStorage.setItem('cyberlabs_section_admin', id); } catch { /* ignore */ }
     }
     setMobileMenuOpen(false);
   };
@@ -156,7 +156,7 @@ export function PortalShell() {
     <div className="flex flex-col h-full bg-[#0B1220] border-r border-slate-800/80">
       <div className="px-5 py-4 border-b border-slate-800/80">
         <div className="text-sm font-display font-bold tracking-tight text-slate-100">
-          TGMSC &amp; CCC Labs
+          Cybersecurity Labs
         </div>
         <div className="mt-0.5 text-[11px] text-cyan-400 font-medium">
           {roleLabel(user.role)} Portal

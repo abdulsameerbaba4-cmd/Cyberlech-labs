@@ -1,4 +1,4 @@
--- TGMSC & CCC Cybersecurity Labs — Phase 1 Exportable PostgreSQL / Supabase Schema
+-- Cybersecurity Labs — Phase 1 Exportable PostgreSQL / Supabase Schema
 -- Run this migration in your Supabase SQL Editor when connecting a live PostgreSQL database.
 
 create extension if not exists "pgcrypto";
@@ -16,7 +16,7 @@ create table if not exists public.profiles (
   status text not null default 'active',
   is_demo boolean not null default false,
   bio text not null default '',
-  organization text not null default 'TGMSC & CCC Cohort',
+  organization text not null default 'Cyber Defense Cohort',
   total_score integer not null default 0,
   created_at timestamptz not null default now()
 );

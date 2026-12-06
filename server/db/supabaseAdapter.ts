@@ -85,6 +85,11 @@ export function reconcileDatabaseStateWithSeed(
     changed = true;
   }
 
+  if (/tgmsc/i.test(parsed.settings.platformName || '')) {
+    parsed.settings.platformName = seed.settings.platformName;
+    changed = true;
+  }
+
   const existingTemplateKeys = new Set(parsed.labTemplates.map((t) => t.key));
   for (const tpl of seed.labTemplates) {
     const existingTpl = parsed.labTemplates.find((t) => t.key === tpl.key);
@@ -109,6 +114,10 @@ export function reconcileDatabaseStateWithSeed(
       parsed.cases.push(seedCase);
       changed = true;
     } else {
+      if (JSON.stringify(existing).toLowerCase().includes('tgmsc')) {
+        Object.assign(existing, seedCase);
+        changed = true;
+      }
       if (!existing.solvingGuide && seedCase.solvingGuide) {
         existing.solvingGuide = seedCase.solvingGuide;
         changed = true;
@@ -130,9 +139,15 @@ export function reconcileDatabaseStateWithSeed(
     if (!existingChallengeIds.has(ch.id)) {
       parsed.challenges.push(ch);
       changed = true;
-    } else if (existingCh && !existingCh.solutionGuide && ch.solutionGuide) {
-      existingCh.solutionGuide = ch.solutionGuide;
-      changed = true;
+    } else if (existingCh) {
+      if (JSON.stringify(existingCh).toLowerCase().includes('tgmsc')) {
+        Object.assign(existingCh, ch);
+        changed = true;
+      }
+      if (!existingCh.solutionGuide && ch.solutionGuide) {
+        existingCh.solutionGuide = ch.solutionGuide;
+        changed = true;
+      }
     }
   }
 
@@ -140,6 +155,20 @@ export function reconcileDatabaseStateWithSeed(
     if (!Array.isArray(existingUser.completedLabKeys)) {
       const seedMatch = seed.users.find((su) => su.id === existingUser.id);
       existingUser.completedLabKeys = seedMatch?.completedLabKeys || [];
+      changed = true;
+    }
+    if (existingUser.isDemo) {
+      const seedMatch = seed.users.find((su) => su.id === existingUser.id);
+      if (
+        seedMatch &&
+        (/tgmsc/i.test(existingUser.email || '') || /tgmsc/i.test(existingUser.organization || ''))
+      ) {
+        existingUser.email = seedMatch.email;
+        existingUser.organization = seedMatch.organization;
+        changed = true;
+      }
+    } else if (/tgmsc/i.test(existingUser.organization || '')) {
+      existingUser.organization = 'Cyber Defense Cohort';
       changed = true;
     }
   }

@@ -1,4 +1,4 @@
--- TGMSC & CCC Cybersecurity Labs — Supabase Persistent State & Schema Sync
+-- Cybersecurity Labs — Supabase Persistent State & Schema Sync
 -- Run this script in your Supabase Dashboard SQL Editor:
 -- https://supabase.com/dashboard/project/ohydnepblnjcuinhoxjb/sql/new
 

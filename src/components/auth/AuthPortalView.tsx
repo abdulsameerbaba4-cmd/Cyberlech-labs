@@ -130,7 +130,7 @@ export function AuthPortalView({
           </button>
           <div className="flex items-center gap-2 text-sm sm:text-base font-display font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0">
             <Shield className="w-4 h-4 text-cyan-400" />
-            <span>TGMSC &amp; CCC Cybersecurity Labs</span>
+            <span>Cybersecurity Labs</span>
           </div>
         </div>
       </header>

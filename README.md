@@ -1,4 +1,4 @@
-# TGMSC & CCC Cybersecurity Labs
+# Cybersecurity Labs
 
 **Learn. Practice. Investigate. Defend.**
 

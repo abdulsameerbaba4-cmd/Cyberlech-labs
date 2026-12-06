@@ -37,7 +37,7 @@ interface DraftCaseSnapshot {
 
 function readLocalCaseDrafts(userId: string): DraftCaseSnapshot {
   try {
-    const key = `tgmsc_case_investigation_v1_${userId}`;
+    const key = `cyberlabs_case_investigation_v1_${userId}`;
     const raw = window.localStorage.getItem(key) || window.sessionStorage.getItem(key);
     if (!raw) return {};
     return JSON.parse(raw) as DraftCaseSnapshot;

@@ -115,14 +115,14 @@ export function createInitialSeedState(): DatabaseState {
     {
       id: 'demo-super-admin',
       name: 'Dr. Kavita Rao (Demo)',
-      email: 'kavita.rao.demo@tgmsc-ccc.example',
+      email: 'kavita.rao.demo@cyberlabs.example',
       phoneNumber: '+1-555-0101',
       role: 'super_admin',
       status: 'active',
       isDemo: true,
       batchIds: [],
       bio: 'Platform Director overseeing curriculum governance and institutional security standards.',
-      organization: 'TGMSC & CCC Governance',
+      organization: 'CyberDefense Governance',
       totalScore: 0,
       completedLessonIds: [],
       createdAt: now,
@@ -131,14 +131,14 @@ export function createInitialSeedState(): DatabaseState {
     {
       id: 'demo-admin',
       name: 'Marcus Vance (Demo)',
-      email: 'marcus.vance.demo@tgmsc-ccc.example',
+      email: 'marcus.vance.demo@cyberlabs.example',
       phoneNumber: '+1-555-0102',
       role: 'admin',
       status: 'active',
       isDemo: true,
       batchIds: [],
       bio: 'Operations Administrator managing cohorts, lab templates, and institutional reporting.',
-      organization: 'TGMSC & CCC Operations',
+      organization: 'CyberDefense Operations',
       totalScore: 0,
       completedLessonIds: [],
       createdAt: now,
@@ -147,14 +147,14 @@ export function createInitialSeedState(): DatabaseState {
     {
       id: 'demo-instructor-1',
       name: 'Elena Rostova (Demo)',
-      email: 'elena.rostova.demo@tgmsc-ccc.example',
+      email: 'elena.rostova.demo@cyberlabs.example',
       phoneNumber: '+1-555-0103',
       role: 'instructor',
       status: 'active',
       isDemo: true,
       batchIds: ['batch-alpha', 'batch-soc'],
       bio: 'Lead Blue Team & SOC Instructor specializing in SIEM triage and incident containment.',
-      organization: 'TGMSC & CCC Faculty',
+      organization: 'CyberDefense Faculty',
       totalScore: 0,
       completedLessonIds: [],
       createdAt: now,
@@ -163,14 +163,14 @@ export function createInitialSeedState(): DatabaseState {
     {
       id: 'demo-instructor-2',
       name: 'Devon Brooks (Demo)',
-      email: 'devon.brooks.demo@tgmsc-ccc.example',
+      email: 'devon.brooks.demo@cyberlabs.example',
       phoneNumber: '+1-555-0104',
       role: 'instructor',
       status: 'active',
       isDemo: true,
       batchIds: ['batch-dfir'],
       bio: 'Senior Digital Forensics & Offensive Security Instructor.',
-      organization: 'TGMSC & CCC Faculty',
+      organization: 'CyberDefense Faculty',
       totalScore: 0,
       completedLessonIds: [],
       createdAt: now,
@@ -179,7 +179,7 @@ export function createInitialSeedState(): DatabaseState {
     {
       id: 'demo-student-1',
       name: 'Aarav Mehta (Demo)',
-      email: 'aarav.mehta.demo@tgmsc-ccc.example',
+      email: 'aarav.mehta.demo@cyberlabs.example',
       phoneNumber: '+1-555-0141',
       role: 'student',
       status: 'active',
@@ -196,7 +196,7 @@ export function createInitialSeedState(): DatabaseState {
     {
       id: 'demo-student-2',
       name: 'Sofia Lindqvist (Demo)',
-      email: 'sofia.lindqvist.demo@tgmsc-ccc.example',
+      email: 'sofia.lindqvist.demo@cyberlabs.example',
       phoneNumber: '+1-555-0142',
       role: 'student',
       status: 'active',
@@ -213,7 +213,7 @@ export function createInitialSeedState(): DatabaseState {
     {
       id: 'demo-student-3',
       name: 'Tariq Al-Mansoor (Demo)',
-      email: 'tariq.almansoor.demo@tgmsc-ccc.example',
+      email: 'tariq.almansoor.demo@cyberlabs.example',
       phoneNumber: '+1-555-0143',
       role: 'student',
       status: 'active',
@@ -475,16 +475,16 @@ export function createInitialSeedState(): DatabaseState {
       difficulty: 'Beginner',
       points: 100,
       prompt:
-        'A recursive DNS resolver logged repeated TXT lookups to `74676d73632d646e732d3031.telemetry-sync.example`. Decode the hex-encoded subdomain label to recover the hidden identifier.',
-      flagFormat: 'tgmsc-xxx-00',
-      expectedAnswer: 'tgmsc-dns-01',
+        'A recursive DNS resolver logged repeated TXT lookups to `63796265722d646e732d3031.telemetry-sync.example`. Decode the hex-encoded subdomain label to recover the hidden identifier.',
+      flagFormat: 'cyber-xxx-00',
+      expectedAnswer: 'cyber-dns-01',
       hints: [
         'Every two hexadecimal characters represent one ASCII byte.',
-        '74 = "t", 67 = "g", 6d = "m".',
+        '63 = "c", 79 = "y", 62 = "b".',
         'Convert the full 24-character hex string to ASCII lowercase text.',
       ],
       solutionGuide:
-        'Take the hex subdomain label `74676d73632d646e732d3031` before `.telemetry-sync.example` and convert each 2-hex-digit pair from hexadecimal to ASCII (`echo 74676d73632d646e732d3031 | xxd -r -p` -> `tgmsc-dns-01`).',
+        'Take the hex subdomain label `63796265722d646e732d3031` before `.telemetry-sync.example` and convert each 2-hex-digit pair from hexadecimal to ASCII (`echo 63796265722d646e732d3031 | xxd -r -p` -> `cyber-dns-01`).',
       isDemo: true,
       createdBy: 'demo-instructor-1',
       createdAt: now,
@@ -774,7 +774,7 @@ export function createInitialSeedState(): DatabaseState {
       difficulty: 'Intermediate',
       points: 130,
       prompt:
-        'A user logged into `legacy-portal.tgmsc.local` over unencrypted HTTP (`POST /admin/login`). Reassemble TCP stream #12 in the Packet Capture & Wireshark Lab (`follow-tcp-stream 12`) and extract the exposed `username` value.',
+        'A user logged into `legacy-portal.cyberlabs.local` over unencrypted HTTP (`POST /admin/login`). Reassemble TCP stream #12 in the Packet Capture & Wireshark Lab (`follow-tcp-stream 12`) and extract the exposed `username` value.',
       flagFormat: 'username',
       expectedAnswer: 'svc_portal',
       hints: [
@@ -1655,7 +1655,7 @@ export function createInitialSeedState(): DatabaseState {
           timestamp: '2026-12-04T01:06:30Z',
           summary: 'Process hollowing into svchost.exe, mutex creation, and stage-2 HTTPS callback.',
           content:
-            'Process Tree: invoice_viewer.exe (PID 3308) -> svchost.exe (Hollowed PID 4102)\nMutex Created: Global\\TGMSC_Mtx_9914\nFile Dropped: C:\\Users\\Public\\svcupd.dll\nNetwork C2: HTTPS POST 203.0.113.222:443 (Host: payload-stage2.bad-telemetry.example)',
+            'Process Tree: invoice_viewer.exe (PID 3308) -> svchost.exe (Hollowed PID 4102)\nMutex Created: Global\\Cyber_Mtx_9914\nFile Dropped: C:\\Users\\Public\\svcupd.dll\nNetwork C2: HTTPS POST 203.0.113.222:443 (Host: payload-stage2.bad-telemetry.example)',
         },
       ],
       questions: [
@@ -1681,17 +1681,17 @@ export function createInitialSeedState(): DatabaseState {
       questionAnswers: {
         q1: ['upx1'],
         q2: ['win32_dropper_hollowing_gen2'],
-        q3: ['global\\tgmsc_mtx_9914', 'tgmsc_mtx_9914'],
+        q3: ['global\\cyber_mtx_9914', 'cyber_mtx_9914'],
       },
       answerExplanations: {
         q1: 'Static PE analysis (ev-420-1) shows section `UPX1` at entropy `7.92`, indicating packed payload code.',
         q2: 'The static YARA scanner triggered `Win32_Dropper_Hollowing_Gen2`.',
-        q3: 'Dynamic sandbox execution (ev-420-2) logged `Mutex Created: Global\\TGMSC_Mtx_9914`.',
+        q3: 'Dynamic sandbox execution (ev-420-2) logged `Mutex Created: Global\\Cyber_Mtx_9914`.',
       },
       progressiveHints: [
         'Inspect Artifact 1 (ev-420-1) for `PE Sections:` (entropy 7.92) and `YARA Match:`.',
         'Check Artifact 2 (ev-420-2) for the `Mutex Created:` value.',
-        'Section: UPX1, YARA: Win32_Dropper_Hollowing_Gen2, Mutex: Global\\TGMSC_Mtx_9914.',
+        'Section: UPX1, YARA: Win32_Dropper_Hollowing_Gen2, Mutex: Global\\Cyber_Mtx_9914.',
       ],
       isDemo: true,
       createdBy: 'demo-instructor-2',
@@ -1728,7 +1728,7 @@ export function createInitialSeedState(): DatabaseState {
           timestamp: '2026-12-04T02:10:00Z',
           summary: 'Cleartext HTTP POST login form captured in TCP Stream #12.',
           content:
-            'Frame 54 | Time=6.118 | Source=10.24.18.55 | Dest=10.10.2.15 | HTTP POST /admin/login HTTP/1.1\n--- Follow TCP Stream (tcp.stream eq 12) ---\nPOST /admin/login HTTP/1.1\nHost: legacy-portal.tgmsc.local\nContent-Type: application/x-www-form-urlencoded\nusername=svc_portal&password=[REDACTED_CLEARTEXT_DEMO]&remember=1',
+            'Frame 54 | Time=6.118 | Source=10.24.18.55 | Dest=10.10.2.15 | HTTP POST /admin/login HTTP/1.1\n--- Follow TCP Stream (tcp.stream eq 12) ---\nPOST /admin/login HTTP/1.1\nHost: legacy-portal.cyberlabs.local\nContent-Type: application/x-www-form-urlencoded\nusername=svc_portal&password=[REDACTED_CLEARTEXT_DEMO]&remember=1',
         },
         {
           id: 'ev-215-2',
@@ -2087,7 +2087,7 @@ export function createInitialSeedState(): DatabaseState {
       targetType: 'challenge',
       targetId: 'chal-1',
       targetTitle: 'Decode Suspicious DNS Exfiltration Label',
-      answerPayload: { flag: 'tgmsc-dns-01' },
+      answerPayload: { flag: 'cyber-dns-01' },
       reportText: '',
       hintsUsed: 0,
       scoreAwarded: 100,
@@ -2277,7 +2277,7 @@ export function createInitialSeedState(): DatabaseState {
       trackTitle: 'Digital Forensics',
       courseTitle: 'Host Artifact & Timeline Forensics',
       issuedAt: '2026-12-02T08:30:00.000Z',
-      verificationCode: 'TGMSC-DFIR-2026-8419',
+      verificationCode: 'CYBER-DFIR-2026-8419',
       isDemo: true,
     },
     {
@@ -2287,7 +2287,7 @@ export function createInitialSeedState(): DatabaseState {
       trackTitle: 'Networking Fundamentals',
       courseTitle: 'Packet Inspection & Perimeter Protocols',
       issuedAt: '2026-11-30T16:45:00.000Z',
-      verificationCode: 'TGMSC-NET-2026-3912',
+      verificationCode: 'CYBER-NET-2026-3912',
       isDemo: true,
     },
   ];
@@ -2348,7 +2348,7 @@ export function createInitialSeedState(): DatabaseState {
   ];
 
   const settings: PlatformSettings = {
-    platformName: 'TGMSC & CCC Cybersecurity Labs',
+    platformName: 'Cybersecurity Labs',
     allowSelfRegistration: true,
     defaultLabMinutes: 45,
     requireStrongPasswords: true,

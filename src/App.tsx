@@ -108,7 +108,7 @@ function AppContent() {
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Unable to reach TGMSC & CCC Cybersecurity Labs backend.',
+          : 'Unable to reach Cybersecurity Labs backend.',
       );
     } finally {
       setLoading(false);

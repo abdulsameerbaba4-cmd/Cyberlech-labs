@@ -82,7 +82,7 @@ export function InstructorPortal({
   const [chalDifficulty, setChalDifficulty] = useState<DifficultyLevel>('Intermediate');
   const [chalPoints, setChalPoints] = useState(120);
   const [chalPrompt, setChalPrompt] = useState('');
-  const [chalFormat, setChalFormat] = useState('tgmsc-xxx');
+  const [chalFormat, setChalFormat] = useState('cyber-xxx');
   const [chalAnswer, setChalAnswer] = useState('');
   const [chalHint1, setChalHint1] = useState('');
   const [chalHint2, setChalHint2] = useState('');

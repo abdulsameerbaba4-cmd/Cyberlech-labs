@@ -36,7 +36,7 @@ function parseCookieToken(cookieHeader: string | undefined): string {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    if (key === 'tgmsc_session') {
+    if (key === 'cyberlabs_session') {
       const val = part.slice(idx + 1).trim();
       try {
         return decodeURIComponent(val);

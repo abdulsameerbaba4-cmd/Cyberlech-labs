@@ -118,10 +118,10 @@ const SAMPLE_MOCK_WALKTHROUGH: Record<
     answers: {
       q1: 'UPX1',
       q2: 'Win32_Dropper_Hollowing_Gen2',
-      q3: 'Global\\TGMSC_Mtx_9914',
+      q3: 'Global\\Cyber_Mtx_9914',
     },
     report:
-      'Malware Analysis Findings: Quarantined sample invoice_viewer.exe contains packed section UPX1 (entropy 7.92) and imports VirtualAllocEx, WriteProcessMemory, and CreateRemoteThread, matching YARA rule Win32_Dropper_Hollowing_Gen2. Dynamic detonation confirmed process hollowing into svchost.exe, mutex Global\\TGMSC_Mtx_9914, dropped DLL svcupd.dll, and HTTPS C2 callback to 203.0.113.222 (payload-stage2.bad-telemetry.example). Containment: Block SHA-256 hash and C2 IP/domain across EDR & firewall, hunt mutex/DLL across endpoints.',
+      'Malware Analysis Findings: Quarantined sample invoice_viewer.exe contains packed section UPX1 (entropy 7.92) and imports VirtualAllocEx, WriteProcessMemory, and CreateRemoteThread, matching YARA rule Win32_Dropper_Hollowing_Gen2. Dynamic detonation confirmed process hollowing into svchost.exe, mutex Global\\Cyber_Mtx_9914, dropped DLL svcupd.dll, and HTTPS C2 callback to 203.0.113.222 (payload-stage2.bad-telemetry.example). Containment: Block SHA-256 hash and C2 IP/domain across EDR & firewall, hunt mutex/DLL across endpoints.',
   },
   'case-11': {
     answers: {
@@ -242,7 +242,7 @@ export function CaseInvestigationCentre({
   initialCaseId?: string;
   selectionKey?: number;
 }) {
-  const storageKey = `tgmsc_case_investigation_v1_${userId || 'guest'}`;
+  const storageKey = `cyberlabs_case_investigation_v1_${userId || 'guest'}`;
 
   const [selectedCaseId, setSelectedCaseId] = useState<string>(() => {
     if (initialCaseId && cases.some((c) => c.id === initialCaseId)) {

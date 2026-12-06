@@ -72,7 +72,7 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
 function setSessionCookie(req: Request, res: Response, token: string): void {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   const parts = [
-    `tgmsc_session=${encodeURIComponent(token)}`,
+    `cyberlabs_session=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
     isHttps ? 'SameSite=None' : 'SameSite=Lax',
@@ -87,7 +87,7 @@ function setSessionCookie(req: Request, res: Response, token: string): void {
 function clearSessionCookie(req: Request, res: Response): void {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   const parts = [
-    'tgmsc_session=',
+    'cyberlabs_session=',
     'Path=/',
     'HttpOnly',
     isHttps ? 'SameSite=None' : 'SameSite=Lax',
@@ -106,7 +106,7 @@ function getBearerUser(req: Request): StoredUser | null {
     token = header.slice(7).trim();
   } else {
     const cookies = parseCookies(req.headers.cookie);
-    token = cookies.tgmsc_session || '';
+    token = cookies.cyberlabs_session || '';
   }
   if (!token) return null;
   const payload = verifySessionToken(token);
@@ -247,7 +247,7 @@ async function startServer(): Promise<void> {
 
   // Healthcheck
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'TGMSC & CCC Cybersecurity Labs API' });
+    res.json({ ok: true, service: 'Cybersecurity Labs API' });
   });
 
   // Public overview & tracks (expose only Student and Admin entry profiles)
@@ -342,7 +342,7 @@ async function startServer(): Promise<void> {
         isDemo: false,
         batchIds: ['batch-alpha'],
         bio: 'Cybersecurity learner checked in via Name & Phone verification.',
-        organization: 'TGMSC & CCC Cohort',
+        organization: 'Cyber Defense Cohort',
         totalScore: 0,
         completedLessonIds: [],
         completedLabKeys: [],
@@ -353,7 +353,7 @@ async function startServer(): Promise<void> {
       db.notifications.unshift({
         id: `notif-${crypto.randomUUID().slice(0, 8)}`,
         userId: user.id,
-        title: 'Welcome to TGMSC & CCC Cybersecurity Labs',
+        title: 'Welcome to Cybersecurity Labs',
         message: 'Explore the Case Investigation Centre or start with Track 1.',
         category: 'curriculum',
         read: false,
@@ -514,14 +514,14 @@ async function startServer(): Promise<void> {
     const created: StoredUser = {
       id: `admin-${slug}-${crypto.randomUUID().slice(0, 6)}`,
       name,
-      email: `${slug}@tgmsc-ccc.local`,
+      email: `${slug}@cyberlabs.local`,
       phoneNumber: '',
       role: 'admin',
       status: 'active',
       isDemo: false,
       batchIds: [],
       bio: 'Platform Administrator provisioned via initial setup.',
-      organization: 'TGMSC & CCC Operations',
+      organization: 'CyberDefense Operations',
       totalScore: 0,
       completedLessonIds: [],
       completedLabKeys: [],
@@ -1569,7 +1569,7 @@ async function startServer(): Promise<void> {
             trackTitle: track?.title || 'Cybersecurity Operations',
             courseTitle: sub.targetTitle,
             issuedAt: new Date().toISOString(),
-            verificationCode: `TGMSC-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+            verificationCode: `CYBER-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
             isDemo: student.isDemo,
           });
         }
@@ -1650,7 +1650,7 @@ async function startServer(): Promise<void> {
       const name = cleanText(req.body?.name, 120);
       const phoneNumber = cleanText(req.body?.phoneNumber, 40);
       const role = cleanText(req.body?.role, 20) as UserRole;
-      const organization = cleanText(req.body?.organization, 120) || 'TGMSC & CCC Cohort';
+      const organization = cleanText(req.body?.organization, 120) || 'Cyber Defense Cohort';
       const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
 
       if (!['student', 'instructor', 'admin', 'super_admin'].includes(role)) {
@@ -1686,7 +1686,7 @@ async function startServer(): Promise<void> {
         status: 'active',
         isDemo: false,
         batchIds: role === 'student' ? ['batch-alpha'] : [],
-        bio: `Provisioned as ${role.replace('_', ' ')} at TGMSC & CCC Cybersecurity Labs.`,
+        bio: `Provisioned as ${role.replace('_', ' ')} at Cybersecurity Labs.`,
         organization,
         totalScore: 0,
         completedLessonIds: [],
@@ -1994,7 +1994,7 @@ async function startServer(): Promise<void> {
 
   const PORT = Number(process.env.PORT) || 3000;
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`TGMSC & CCC Cybersecurity Labs HTTP/WS listening on http://0.0.0.0:${PORT}`);
+    console.log(`Cybersecurity Labs HTTP/WS listening on http://0.0.0.0:${PORT}`);
   });
 }
 

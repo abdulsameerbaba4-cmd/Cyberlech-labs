@@ -327,7 +327,7 @@ function parseCookies(cookieHeader: string | null): Record<string, string> {
 function makeSessionCookie(request: Request, token: string, maxAgeSeconds: number): string {
   const isHttps = new URL(request.url).protocol === 'https:';
   const parts = [
-    `tgmsc_session=${encodeURIComponent(token)}`,
+    `cyberlabs_session=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
     isHttps ? 'SameSite=None' : 'SameSite=Lax',
@@ -350,7 +350,7 @@ async function getRequestUser(
     token = authHeader.slice(7).trim();
   } else {
     const cookies = parseCookies(request.headers.get('cookie'));
-    token = cookies.tgmsc_session || '';
+    token = cookies.cyberlabs_session || '';
   }
   if (!token) return null;
   const payload = await verifySessionTokenEdge(token, env);
@@ -434,10 +434,16 @@ async function handleWebSocketUpgrade(
   env: EdgeEnv,
   db: DatabaseState,
 ): Promise<Response> {
+  if (typeof WebSocketPair === 'undefined') {
+    return jsonResponse(
+      { error: 'WebSocket upgrades require the Node.js HTTP/WS host or Cloudflare Workers.' },
+      426,
+    );
+  }
   const url = new URL(request.url);
   const queryToken = url.searchParams.get('token') || '';
   const cookies = parseCookies(request.headers.get('cookie'));
-  const token = queryToken || cookies.tgmsc_session || '';
+  const token = queryToken || cookies.cyberlabs_session || '';
   const payload = token ? await verifySessionTokenEdge(token, env) : null;
   const user = payload ? db.users.find((u) => u.id === payload.uid) : undefined;
 
@@ -486,7 +492,7 @@ export async function handleWorkerApi(request: Request, env: EdgeEnv): Promise<R
   const method = request.method.toUpperCase();
 
   if (path === '/api/health' && method === 'GET') {
-    return jsonResponse({ ok: true, service: 'TGMSC & CCC Cybersecurity Labs Edge API' });
+    return jsonResponse({ ok: true, service: 'Cybersecurity Labs API' });
   }
 
   const creds = resolveSupabaseCredentials(env);
@@ -602,7 +608,7 @@ async function routeWorkerApi(
         isDemo: false,
         batchIds: ['batch-alpha'],
         bio: 'Cybersecurity learner checked in via Name & Phone verification.',
-        organization: 'TGMSC & CCC Cohort',
+        organization: 'Cyber Defense Cohort',
         totalScore: 0,
         completedLessonIds: [],
         completedLabKeys: [],
@@ -613,7 +619,7 @@ async function routeWorkerApi(
       db.notifications.unshift({
         id: `notif-${crypto.randomUUID().slice(0, 8)}`,
         userId: user.id,
-        title: 'Welcome to TGMSC & CCC Cybersecurity Labs',
+        title: 'Welcome to Cybersecurity Labs',
         message: 'Explore the Case Investigation Centre or start with Track 1.',
         category: 'curriculum',
         read: false,
@@ -736,14 +742,14 @@ async function routeWorkerApi(
     const created: StoredUser = {
       id: `admin-${slug}-${crypto.randomUUID().slice(0, 6)}`,
       name,
-      email: `${slug}@tgmsc-ccc.local`,
+      email: `${slug}@cyberlabs.local`,
       phoneNumber: '',
       role: 'admin',
       status: 'active',
       isDemo: false,
       batchIds: [],
       bio: 'Platform Administrator provisioned via initial setup.',
-      organization: 'TGMSC & CCC Operations',
+      organization: 'CyberDefense Operations',
       totalScore: 0,
       completedLessonIds: [],
       completedLabKeys: [],
@@ -1283,7 +1289,7 @@ async function routeWorkerApi(
     const name = cleanText(body.name, 120);
     const phoneNumber = cleanText(body.phoneNumber, 40);
     const role = cleanText(body.role, 20) as UserRole;
-    const organization = cleanText(body.organization, 120) || 'TGMSC & CCC Cohort';
+    const organization = cleanText(body.organization, 120) || 'Cyber Defense Cohort';
     const rawPassword = typeof body.password === 'string' ? body.password : '';
     if (!['student', 'instructor', 'admin', 'super_admin'].includes(role)) {
       return jsonResponse({ error: 'Invalid role selected.' }, 400);
@@ -1310,7 +1316,7 @@ async function routeWorkerApi(
       status: 'active',
       isDemo: false,
       batchIds: role === 'student' ? ['batch-alpha'] : [],
-      bio: `Provisioned as ${role.replace('_', ' ')} at TGMSC & CCC Cybersecurity Labs.`,
+      bio: `Provisioned as ${role.replace('_', ' ')} at Cybersecurity Labs.`,
       organization,
       totalScore: 0,
       completedLessonIds: [],
