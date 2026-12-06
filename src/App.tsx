@@ -108,7 +108,7 @@ function AppContent() {
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Unable to reach Cybersecurity Labs backend.',
+          : 'Unable to reach HMA_CyberTech Labs backend.',
       );
     } finally {
       setLoading(false);

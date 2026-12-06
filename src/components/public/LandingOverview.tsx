@@ -78,7 +78,7 @@ export function LandingOverview({
             className="inline-flex items-center gap-2 text-base sm:text-lg font-display font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
           >
             <Shield className="w-4 h-4 text-cyan-400" />
-            <span>Cybersecurity Labs</span>
+            <span>HMA_CyberTech Labs</span>
           </a>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
@@ -114,7 +114,7 @@ export function LandingOverview({
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-between py-2">
             <div>
-              <InlineMeta items={['Cybersecurity Labs', 'Cyber Defense & XDR Academy']} />
+              <InlineMeta items={['HMA_CyberTech Labs', 'Cyber Defense & XDR Academy']} />
               <h1 className="mt-4 text-4xl sm:text-5xl font-display font-bold tracking-tight text-slate-100 leading-tight text-balance">
                 Learn. Practice. Investigate. Defend.
               </h1>
@@ -396,7 +396,7 @@ export function LandingOverview({
       </main>
 
       <footer className="relative z-10 border-t border-slate-800/80 py-6 px-6 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-        <span>Cybersecurity Labs · Learn. Practice. Investigate. Defend.</span>
+        <span>HMA_CyberTech Labs · Learn. Practice. Investigate. Defend.</span>
         <span>Student Portal · Auto-Saved Case Progress · Simulated Lab Sandboxes</span>
       </footer>
     </div>

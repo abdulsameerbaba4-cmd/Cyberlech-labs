@@ -2356,7 +2356,7 @@ export function createInitialSeedState(): DatabaseState {
   ];
 
   const settings: PlatformSettings = {
-    platformName: 'Cybersecurity Labs',
+    platformName: 'HMA_CyberTech Labs',
     allowSelfRegistration: true,
     defaultLabMinutes: 45,
     requireStrongPasswords: true,

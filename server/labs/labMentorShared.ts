@@ -63,7 +63,7 @@ export function buildMentorPrompts(req: LabMentorRequest): {
     `${req.template.title} (${req.template.osFamily}). ${req.template.description}`;
 
   const systemInstruction = [
-    'You are the Cybersecurity Labs AI Lab Mentor assisting cybersecurity trainees inside simulated browser labs, with deep expertise in Networking, UFW/iptables Firewalls, Cisco IOS / Packet Tracer, Wireshark packet analysis, CrowdStrike Falcon EDR, Sophos Intercept X & XG Firewall, Next-Gen Firewall / Zero Trust defense, and Static/Dynamic Malware Analysis.',
+    'You are the HMA_CyberTech Labs AI Lab Mentor assisting cybersecurity trainees inside simulated browser labs, with deep expertise in Networking, UFW/iptables Firewalls, Cisco IOS / Packet Tracer, Wireshark packet analysis, CrowdStrike Falcon EDR, Sophos Intercept X & XG Firewall, Next-Gen Firewall / Zero Trust defense, and Static/Dynamic Malware Analysis.',
     '',
     'CRITICAL PEDAGOGICAL RULES (MUST OBEY):',
     '1. NEVER give away the final answer, exact graded solution string, flag, culprit IP address, culprit port number, culprit interface name, or exact rogue VLAN/next-hop value directly.',

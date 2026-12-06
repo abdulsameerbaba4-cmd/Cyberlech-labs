@@ -25,7 +25,7 @@ const DEMO_NOTICE =
 
 const ENV_BANNERS: Record<LabEnvironmentKey, string[]> = {
   terminal: [
-    'Cybersecurity Labs Browser Terminal [Simulation Shell]',
+    'HMA_CyberTech Labs Browser Terminal [Simulation Shell]',
     'Type `help` to inspect available synthetic diagnostic commands.',
   ],
   networking_firewall: [

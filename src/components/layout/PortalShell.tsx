@@ -161,7 +161,7 @@ export function PortalShell() {
     <div className="flex flex-col h-full bg-[#0B1220] border-r border-slate-800/80">
       <div className="px-5 py-4 border-b border-slate-800/80">
         <div className="text-sm font-display font-bold tracking-tight text-slate-100">
-          Cybersecurity Labs
+          HMA_CyberTech Labs
         </div>
         <div className="mt-0.5 text-[11px] text-cyan-400 font-medium">
           {roleLabel(user.role)} Portal

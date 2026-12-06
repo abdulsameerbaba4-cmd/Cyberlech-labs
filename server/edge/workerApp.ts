@@ -554,7 +554,7 @@ export async function handleWorkerApi(request: Request, env: EdgeEnv): Promise<R
   const method = request.method.toUpperCase();
 
   if (path === '/api/health' && method === 'GET') {
-    return jsonResponse({ ok: true, service: 'Cybersecurity Labs API' });
+    return jsonResponse({ ok: true, service: 'HMA_CyberTech Labs API' });
   }
 
   const creds = resolveSupabaseCredentials(env);
@@ -682,7 +682,7 @@ async function routeWorkerApi(
       db.notifications.unshift({
         id: `notif-${crypto.randomUUID().slice(0, 8)}`,
         userId: user.id,
-        title: 'Welcome to Cybersecurity Labs',
+        title: 'Welcome to HMA_CyberTech Labs',
         message: 'Explore the Case Investigation Centre or start with Track 1.',
         category: 'curriculum',
         read: false,
@@ -1653,7 +1653,7 @@ async function routeWorkerApi(
       status: 'active',
       isDemo: false,
       batchIds: role === 'student' ? ['batch-alpha'] : [],
-      bio: `Provisioned as ${role.replace('_', ' ')} at Cybersecurity Labs.`,
+      bio: `Provisioned as ${role.replace('_', ' ')} at HMA_CyberTech Labs.`,
       organization,
       totalScore: 0,
       completedLessonIds: [],

@@ -306,7 +306,7 @@ async function startServer(): Promise<void> {
 
   // Healthcheck
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'Cybersecurity Labs API' });
+    res.json({ ok: true, service: 'HMA_CyberTech Labs API' });
   });
 
   // Public overview & tracks (expose only Student and Admin entry profiles)
@@ -413,7 +413,7 @@ async function startServer(): Promise<void> {
       db.notifications.unshift({
         id: `notif-${crypto.randomUUID().slice(0, 8)}`,
         userId: user.id,
-        title: 'Welcome to Cybersecurity Labs',
+        title: 'Welcome to HMA_CyberTech Labs',
         message: 'Explore the Case Investigation Centre or start with Track 1.',
         category: 'curriculum',
         read: false,
@@ -1968,7 +1968,7 @@ async function startServer(): Promise<void> {
         status: 'active',
         isDemo: false,
         batchIds: role === 'student' ? ['batch-alpha'] : [],
-        bio: `Provisioned as ${role.replace('_', ' ')} at Cybersecurity Labs.`,
+        bio: `Provisioned as ${role.replace('_', ' ')} at HMA_CyberTech Labs.`,
         organization,
         totalScore: 0,
         completedLessonIds: [],
@@ -2359,7 +2359,7 @@ async function startServer(): Promise<void> {
 
   const PORT = Number(process.env.PORT) || 3000;
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Cybersecurity Labs HTTP/WS listening on http://0.0.0.0:${PORT}`);
+    console.log(`HMA_CyberTech Labs HTTP/WS listening on http://0.0.0.0:${PORT}`);
   });
 }
 
